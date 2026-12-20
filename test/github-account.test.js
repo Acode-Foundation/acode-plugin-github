@@ -491,6 +491,46 @@ test('request runner permits one read retry but never a write retry', async () =
   );
 });
 
+test('a session GitHub revokes mid-operation signs the account out', async () => {
+  let session = { id: 1, kind: 'github-app', login: 'octocat' };
+  const authManager = {
+    async getAccessToken() {
+      return 'token';
+    },
+    async getAccount() {
+      return session;
+    },
+    async runWithToken() {
+      // The auth manager clears the revoked session before rejecting.
+      session = null;
+      throw Object.assign(new Error('revoked'), { kind: 'refresh-revoked' });
+    },
+    async usePersonalAccessToken() {},
+  };
+
+  await withSourceModule(
+    'githubAccount.js',
+    { localStorage: createStore(new Map()) },
+    async ({ GitHubAccountController }) => {
+      const controller = new GitHubAccountController({
+        authManager,
+        createGitHub: (token) => ({ token }),
+        legacyStore: createStore(new Map()),
+      });
+      await controller.initialize();
+      const notified = [];
+      controller.subscribe((account) => notified.push(account));
+
+      await assert.rejects(
+        controller.run((client) => client.token),
+        hasKind('refresh-revoked'),
+      );
+      assert.deepEqual(notified, [null]);
+      assert.equal(await controller.getAccount(), null);
+    },
+  );
+});
+
 test('account boundary serializes modern services and reads fresh write state', async () => {
   const firstPutStarted = deferred();
   const releaseFirstPut = deferred();

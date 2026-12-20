@@ -193,10 +193,40 @@ export class GitHubAccountController {
         this.#credentialEpoch,
       );
     }
-    return this.#authManager.runWithToken(
-      (token) => operation(this.#createGitHub(token)),
-      { retryOnUnauthorized: !write },
-    );
+    return this.#runManagedOperation(operation, write);
+  }
+
+  async #runManagedOperation(operation, write) {
+    const epoch = this.#credentialEpoch;
+    try {
+      return await this.#authManager.runWithToken(
+        (token) => operation(this.#createGitHub(token)),
+        { retryOnUnauthorized: !write },
+      );
+    } catch (error) {
+      if (
+        error?.kind === 'invalid-token' ||
+        error?.kind === 'refresh-revoked'
+      ) {
+        await this.#syncInvalidatedAccount(epoch);
+      }
+      throw error;
+    }
+  }
+
+  // The auth manager clears a session that GitHub revoked; mirror that here
+  // so the workspace and token waiters see the signed-out state.
+  async #syncInvalidatedAccount(epoch) {
+    let account;
+    try {
+      account = await this.#authManager.getAccount();
+    } catch (_error) {
+      return;
+    }
+    if (account || !this.#account || epoch !== this.#credentialEpoch) return;
+    this.#credentialEpoch += 1;
+    this.#account = null;
+    this.#setAccount(null);
   }
 
   async #replaceCredentials(replace) {

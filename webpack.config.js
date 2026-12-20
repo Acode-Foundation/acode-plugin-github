@@ -52,7 +52,9 @@ module.exports = (_env, options) => {
           presets: [
             [
               '@babel/preset-env',
-              { modules: 'commonjs', targets: BROWSER_TARGETS },
+              // content-type 3 is ESM-only ("type": "module"); keep its
+              // import/export syntax so Webpack can link it as strict ESM.
+              { modules: false, targets: BROWSER_TARGETS },
             ],
           ],
         },

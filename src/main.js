@@ -120,7 +120,14 @@ export class AcodePlugin {
     this.#resumeAuth.module?.addHandler?.(this.#resumeAuth.intent);
     this.#githubPage = this.#createGitHubPage({
       config: githubAuthConfig,
-      onHide: () => this.#githubLauncher?.pageHidden(),
+      onHide: () => {
+        // A file operation waiting for sign-in must not hang forever once
+        // the user leaves the GitHub page without connecting an account.
+        this.#rejectAccountRequest(
+          new Error('GitHub sign-in was not completed.'),
+        );
+        this.#githubLauncher?.pageHidden();
+      },
       plugin: this,
     });
     this.#githubPage.install(page);
@@ -367,25 +374,29 @@ export class AcodePlugin {
       const { description, name, public: isPublic } = result;
 
       helpers.showTitleLoader();
-      const data = await this.#runGitHub(
-        (client) =>
-          client.createGist({
-            description,
-            public: isPublic,
-            files: {
-              [name]: {
-                content: '# New gist',
+      let data;
+      try {
+        data = await this.#runGitHub(
+          (client) =>
+            client.createGist({
+              description,
+              public: isPublic,
+              files: {
+                [name]: {
+                  content: '# New gist',
+                },
               },
-            },
-          }),
-        { write: true },
-      );
+            }),
+          { write: true },
+        );
+      } finally {
+        helpers.removeTitleLoader();
+      }
       this.#data.invalidate('gists');
       thisFilename = name;
       url = githubFs.constructUrl('gist', data.id, name);
-      helpers.removeTitleLoader();
     } else {
-      await new Promise((resolve) => {
+      const selected = await new Promise((resolve, reject) => {
         palette(
           this.listGistFiles.bind(this, gist),
           async (file) => {
@@ -396,35 +407,44 @@ export class AcodePlugin {
               });
               if (!filename) {
                 window.toast(strings.cancelled);
+                resolve(false);
+                return;
               }
               helpers.showTitleLoader();
-              await this.#runGitHub(
-                (client) =>
-                  client.updateGist(gist, {
-                    files: {
-                      [filename]: {
-                        content: '# New gist file',
+              try {
+                await this.#runGitHub(
+                  (client) =>
+                    client.updateGist(gist, {
+                      files: {
+                        [filename]: {
+                          content: '# New gist file',
+                        },
                       },
-                    },
-                  }),
-                { write: true },
-              );
+                    }),
+                  { write: true },
+                );
+              } catch (error) {
+                reject(error);
+                return;
+              } finally {
+                helpers.removeTitleLoader();
+              }
               this.#data.invalidate(`gist:${gist}`);
               this.#data.invalidate('gists');
-              helpers.removeTitleLoader();
               thisFilename = filename;
               url = githubFs.constructUrl('gist', gist, filename);
-              resolve();
+              resolve(true);
               return;
             }
 
             url = githubFs.constructUrl('gist', gist, file);
             thisFilename = file;
-            resolve();
+            resolve(true);
           },
           'Type to search gist file',
         );
       });
+      if (!selected) return;
     }
 
     new EditorFile(thisFilename, {

@@ -1,98 +1,124 @@
-# GitHub
+# GitHub for Acode
 
-Access and edit your GitHub repositories and gists directly from Acode without
-cloning or downloading them first.
+Browse, edit, and commit to your GitHub repositories and gists straight from
+Acode. You don't need to clone or download anything first. Files open in
+Acode's normal editor, and saving writes your change back to GitHub.
 
-## Connect your GitHub account
+## Features
 
-Tap the GitHub icon in Acode's sidebar tab bar, or run **GitHub** from the
-command palette. The full GitHub workspace opens with a **Sign in with GitHub**
-button on Acode 1.12.3 and newer. Acode displays a short code: copy it, open
-GitHub, approve access, and return to Acode. Your repositories and gists then
-appear in the workspace.
-
-Acode stores GitHub sessions as an encrypted record in the plugin's local
-storage. You can also choose **Use personal access token** from the sign-in or
-account view. Existing plaintext tokens remain usable during startup, then are
-validated and encrypted after the first successful GitHub request. The old
-plaintext value is removed only after the encrypted save succeeds.
-
-Older Acode versions use the original manual token flow. Tap **Use personal
-access token** and paste a token when prompted. These versions keep the token in
-the same encrypted plugin storage. Create and revoke tokens from
-[GitHub's personal access token settings](https://github.com/settings/tokens)
-and grant only the repository and gist access you need. Never share a token or
-paste it outside the plugin's password prompt.
-
-The encryption prevents casual plaintext inspection. Its key ships with the
-plugin and Acode plugins share a WebView, so it does not isolate the session
-from other installed plugins. Install only plugins you trust and revoke GitHub
-access if the device or plugin environment is compromised.
-
-If access expires or is revoked, tap your avatar in the GitHub workspace or run
-**GitHub account** from Acode's command palette and reconnect or replace the
-token.
+- **Repositories.** Browse every repository you can access, grouped by owner,
+  with its language, stars, and last update. Pick a branch and it opens as an
+  Acode folder.
+- **Full editing.** Open, edit, create, and delete files and folders. Every save
+  is a commit, with an optional commit message prompt.
+- **Branches.** Open any branch, or create a new one from an existing branch.
+- **Gists.** Open, create, and delete gists and gist files, public or secret.
+- **Safe saves.** If a file changed on GitHub after you opened it, Acode asks
+  before overwriting it, and a save never silently replaces a commit pushed
+  while it was in progress. Files saved in a
+  non-UTF-8 encoding keep their exact bytes.
+- **Secure sign-in.** Sign in with GitHub using a short device code, or use a
+  personal access token. Sessions are stored encrypted.
+- **Phone and tablet layouts.** On wide screens, the list and its details sit
+  side by side.
 
 ## Get started
 
-1. Tap the GitHub icon in Acode's sidebar tab bar.
-2. Tap **Sign in with GitHub** and complete authorization, or use a personal
-   access token when that is the available sign-in method.
-3. Select the Repositories or Gists tab, then choose an item and its branch or
-   file.
-4. Continue editing with Acode's normal file browser and editor.
+1. Tap the **GitHub** icon in Acode's sidebar, or run **GitHub** from the
+   command palette.
+2. Tap **Sign in with GitHub**. Acode shows a short code: tap **Copy code and
+   open GitHub**, paste the code, approve access, and return to Acode.
+3. Choose which repositories the app may access when GitHub asks. You can
+   change this later.
+4. Open the **Repositories** or **Gists** tab and pick what you want to edit.
 
-## Work with repositories
+**Sign in with GitHub** needs Acode 1.12.3 or newer. On older versions, tap
+**Use personal access token** and paste a token from
+[GitHub's token settings](https://github.com/settings/tokens). Grant only the
+repository and gist access you need, and never paste a token anywhere except
+the plugin's prompt.
 
-Repositories are grouped by owner in the GitHub workspace. Search by owner or
-repository name, select a repository, and choose a branch. The default branch
-is listed first and the selected branch opens as an Acode folder. On wider
-screens, the repository list and branches appear side by side. The command
-palette's **Open repository** command provides the same workflow.
+## Repositories
 
-You can browse directories, open files, edit text or binary files, create files
-and directories, delete content, and save changes back to GitHub. The branch
-picker also includes **New branch** for creating a branch from an existing one.
+Search by owner, name, or description using the search button in the title
+bar. Select a repository to see its branches: the default branch is marked
+**Default**, and tapping a branch opens it as a folder in Acode's file browser.
+Use **New branch** to create a branch from an existing one.
 
-By default, the plugin asks for a commit message whenever a repository change
-is saved. You can turn this prompt off with the **Ask for commit message** plugin
-setting; the plugin will then use an automatic message for the operation.
+By default, the plugin asks for a commit message on every save, create, or
+delete. Turn off **Ask for commit message** in the plugin settings to use an
+automatic message instead.
 
-## Work with gists
+If a file changed on GitHub after you opened it, Acode warns you and asks
+whether to overwrite it. Choose **Cancel**, reopen the file to get the latest
+content, then make your change again. If someone pushes while a save is in
+progress, the save stops with an error instead of overwriting their commit.
 
-Open the **Gists** tab to open files, create a gist, add files, or delete content.
-The **Open gist** command provides the same workflow. Saving the editor writes
-the updated content to GitHub. Destructive actions are kept in each item's
-overflow menu and always require confirmation.
+## Gists
 
-Use **Delete gist** to remove an entire gist or **Delete gist file** to remove a
-single file. Both commands ask you to select the target before deletion.
+The **Gists** tab lists your gists with their files. Tap a gist to see its
+files, **Add file** to add one, or **New gist** to create a gist. To delete a
+gist or a single file, open the **⋮** menu next to it.
+
+Gist files larger than 1 MB can't be edited in Acode, because GitHub only sends
+the first megabyte. Open those files on GitHub instead.
+
+## Your account
+
+Tap your avatar in the GitHub title bar, or run **GitHub account**, to:
+
+- see which accounts and organizations the app can access, and change them on
+  GitHub (**Repository access**)
+- reconnect, switch accounts, or use a personal access token
+- clear cached data, or sign out on this device
 
 ## Commands
 
-| Command | Purpose |
-| --- | --- |
-| **GitHub** | Open the full GitHub workspace. |
-| **Open repository** | Select a repository and branch, then open it as an Acode folder. |
-| **Open gist** | Open an existing gist or create a new gist or gist file. |
-| **Delete gist** | Select and permanently delete a gist. |
-| **Delete gist file** | Select a gist and permanently delete one of its files. |
-| **GitHub account** | Open account controls, reconnect, replace a personal access token, switch account, or sign out. |
-| **Clear GitHub cache** | Refresh cached repository and gist lists. |
+| Command                | What it does                                             |
+| ---------------------- | -------------------------------------------------------- |
+| **GitHub**             | Open the GitHub workspace.                               |
+| **Open repository**    | Pick a repository and branch, then open it as a folder.  |
+| **Open gist**          | Open a gist file, or create a gist or gist file.         |
+| **Delete gist**        | Pick a gist and delete it permanently.                   |
+| **Delete gist file**   | Pick a gist, then delete one of its files permanently.   |
+| **GitHub account**     | Reconnect, switch account, replace a token, or sign out. |
+| **Clear GitHub cache** | Reload repository, branch, and gist lists from GitHub.   |
+
+## Privacy and security
+
+Your session is encrypted before it is saved to the plugin's local storage.
+That encryption stops someone from casually reading the stored data, but its
+key ships with the plugin, and all Acode plugins run in a shared WebView. So
+install only plugins you trust. If your device or Acode setup might be
+compromised, revoke the plugin's access on GitHub.
+
+Tokens saved in plaintext by older versions of this plugin keep working. After
+the first successful request they are encrypted, and the plaintext copy is
+deleted only once the encrypted copy has been saved.
 
 ## Troubleshooting
 
-- If authentication fails, open **GitHub account** and reconnect.
-- If the plugin cannot save a session, check that Acode has available storage
-  and retry the sign-in or token update.
-- If a recently created, renamed, or deleted repository or gist is missing from
-  the workspace, tap Refresh or run **Clear GitHub cache**.
-- If a private or organization repository is missing, use **Add an
-  installation** or **Manage repository access**. Organization policy may
-  require an owner to approve the request.
-- For organization SAML errors, establish an active GitHub SAML session and
+- **Signed out or "authentication expired".** Open **GitHub account** and
   reconnect.
-- Offline errors do not remove a valid account. Reconnect to the network and
-  refresh the affected tab.
-- If saving fails, verify that the GitHub App has write access and that the
-  selected branch is not protected against the requested change.
+- **A new, renamed, or deleted repository or gist is missing.** Tap refresh in
+  the title bar, or run **Clear GitHub cache**.
+- **A private or organization repository is missing.** In **GitHub account**,
+  open your installation under **Repository access** and select the repository,
+  or use **Add an installation** for another organization. An organization
+  owner may need to approve the request.
+- **Organization SAML error.** Use the **Authorize SAML access** button shown
+  with the error, then retry.
+- **"The source has changed" or "Changed on GitHub since it was opened".**
+  Someone else pushed to the file. Reopen it and apply your edit again.
+- **Saving fails for another reason.** Check that the app has write access to
+  the repository and that the branch isn't protected against direct pushes.
+- **Offline.** Network errors never sign you out. Reconnect and tap refresh.
+- **The session can't be saved.** Free up storage on the device, then sign in
+  again.
+
+## Contributing
+
+Bug reports and pull requests are welcome at
+[Acode-Foundation/acode-plugin-github](https://github.com/Acode-Foundation/acode-plugin-github).
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the development setup, build, and
+test workflow.

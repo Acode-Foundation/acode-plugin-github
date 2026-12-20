@@ -1,12 +1,17 @@
-/* Compact `g-*` selectors keep the embedded stylesheet within the bundle gate. */
+/*
+ * GitHub workspace. Every color comes from the active Acode theme, so the
+ * page follows light, dark, and custom themes. Compact `g-*` selectors keep
+ * the embedded stylesheet small.
+ */
 .github-page {
-  --gp: clamp(320px, 34vw, 380px);
+  --gp: clamp(320px, 36vw, 400px);
   --g1: var(--active-color);
   --g2: var(--secondary-text-color);
   --g3: var(--border-color);
   --g4: var(--active-icon-color);
   --g5: var(--secondary-color);
   --g6: var(--popup-text-color);
+  --gm: var(--editor-font-family, monospace);
   color: var(--g2);
   background: var(--g5);
 }
@@ -17,10 +22,17 @@
 }
 
 .g-hv {
-  width: 28px;
-  height: 28px;
+  width: 26px;
+  height: 26px;
   border-radius: 50%;
+  object-fit: cover;
 }
+
+.g-ha.g-spin {
+  animation: g-rot 0.9s linear infinite;
+}
+
+/* Buttons */
 
 .g-a {
   display: inline-flex;
@@ -58,11 +70,7 @@
   opacity: 0.55;
 }
 
-:is(.g-a, .g-o, .g-t):focus-visible,
-.g-it > [data-action="github-overflow"]:focus-visible {
-  outline: 2px solid var(--g1);
-  outline-offset: -2px;
-}
+/* Layout */
 
 .g-w {
   display: flex;
@@ -75,11 +83,13 @@
   border-radius: 0;
   color: var(--g2);
   background: none;
+  opacity: 0.7;
 }
 
 .g-ts > .g-t[aria-selected="true"] {
   color: var(--g1);
   font-weight: 700;
+  opacity: 1;
 }
 
 .github-page .main > .g-ts > .tab-indicator {
@@ -108,6 +118,7 @@
 
 .g-m {
   flex: 1;
+  padding-bottom: 24px;
 }
 
 .g-d {
@@ -124,45 +135,51 @@
   display: block;
 }
 
+/* Sections */
+
 .g-sx {
   max-width: 48rem;
   margin: auto;
-  padding: 16px 16px 0;
+  padding: 20px 16px 0;
 }
 
 .g-sh {
   display: flex;
+  min-height: 36px;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 0 0 8px;
-}
-
-.g-sl,
-.g-e {
-  margin: 0;
-  font-size: 0.72rem;
-  font-weight: 700;
-  text-transform: uppercase;
+  padding: 0 4px 6px;
 }
 
 .g-sl {
+  display: flex;
   min-width: 0;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0;
   color: var(--g2);
+  font-size: 0.82rem;
+  font-weight: 600;
   overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.g-e {
-  opacity: 0.65;
+.g-sl > span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.g-sn {
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.55;
 }
 
 .g-c,
-.g-h,
 .g-i {
   border: 1px solid var(--g3);
-  border-radius: var(--popup-border-radius, 10px);
+  border-radius: 12px;
   color: var(--g6);
   background: var(--popup-background-color);
 }
@@ -175,15 +192,27 @@
   overflow: visible;
 }
 
+/* Rows */
+
+/* Acode's own `.list > .list-item` adds a bottom border; replace it with a
+   single divider so rows never show a doubled line. */
+.g-w .g-ls > .g-it {
+  border: 0;
+}
+
+.g-w .g-ls > .g-it + .g-it {
+  border-top: 1px solid var(--g3);
+}
+
 .g-o {
   display: flex;
   min-width: 0;
-  min-height: 64px;
+  min-height: 56px;
   flex: 1;
   align-items: center;
   gap: 12px;
   box-sizing: border-box;
-  padding: 10px 16px;
+  padding: 12px 16px;
   border: 0;
   color: var(--g6);
   background: none;
@@ -191,23 +220,13 @@
   text-align: left;
 }
 
-.g-o > .icon:first-child {
-  width: 40px;
-  height: 40px;
-  flex: 0 0 40px;
-  color: var(--g1);
-  background: var(--g4);
-  border-radius: 8px;
-  font-size: 1.25rem;
-}
-
-.g-o > .icon.arrow_forward_ios {
+/* Outranks Acode's `.list > .list-item .icon` (60px square). */
+.g-w .g-ls .g-o > .icon {
   width: 20px;
-  height: 40px;
+  height: 20px;
   flex: 0 0 20px;
-  color: var(--g2);
-  opacity: 0.65;
-  font-size: 0.8rem;
+  font-size: 1.15rem;
+  opacity: 0.6;
 }
 
 .g-rc {
@@ -217,6 +236,7 @@
   align-self: stretch;
   justify-content: center;
   flex-direction: column;
+  gap: 3px;
   overflow: hidden;
 }
 
@@ -225,11 +245,11 @@
   display: flex;
   min-width: 0;
   align-items: center;
+  gap: 6px;
 }
 
 .g-rt,
-.g-rm,
-.g-dt h2 {
+.g-rm {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -237,43 +257,62 @@
 }
 
 .g-rt {
-  flex: 1;
+  flex: 0 1 auto;
   font-weight: 600;
   line-height: 1.35;
 }
 
-.g-rm,
-.g-mu {
-  font-size: 0.76rem;
-  line-height: 1.4;
-  opacity: 0.65;
+.g-mono {
+  font-family: var(--gm);
+  font-size: 0.9em;
+  font-weight: 500;
 }
 
-.g-rm {
-  margin-top: 3px;
+.g-rd {
+  display: -webkit-box;
+  font-size: 0.8rem;
+  line-height: 1.4;
+  opacity: 0.78;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.g-rm,
+.g-mu {
+  font-size: 0.74rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.4;
+  opacity: 0.6;
 }
 
 .g-b {
   flex-shrink: 0;
-  margin-left: 8px;
-  padding: 2px 6px;
-  border-radius: 4px;
-  color: var(--g1);
-  background: var(--g4);
-  font-size: 0.62rem;
-  font-weight: 700;
+  padding: 0 7px;
+  border: 1px solid var(--g3);
+  border-radius: 999px;
+  font-size: 0.66rem;
+  font-weight: 600;
+  line-height: 1.6;
+  opacity: 0.85;
 }
 
 .g-it > [data-action="github-overflow"] {
-  width: 44px;
-  height: 44px;
-  flex: 0 0 44px;
+  width: 40px;
+  height: 40px;
+  flex: 0 0 40px;
   margin-right: 6px;
   border: 0;
-  border-radius: 8px;
-  color: var(--g2);
+  border-radius: 50%;
+  color: var(--g6);
   background: transparent;
   font-size: 1.15rem;
+  opacity: 0.7;
+}
+
+.g-dn .g-o {
+  color: var(--danger-color);
 }
 
 .g-w .g-bl .g-o {
@@ -290,62 +329,172 @@
   -webkit-line-clamp: 2;
 }
 
+.g-o[aria-current="true"] {
+  background: var(--g4);
+  box-shadow: inset 3px 0 0 var(--g1);
+}
+
+.g-sh > .g-a {
+  min-height: 36px;
+  gap: 4px;
+  padding: 4px 8px;
+  font-size: 0.82rem;
+}
+
+.g-w .g-sh > .g-a > .icon {
+  font-size: 1rem;
+}
+
+/* Detail and account */
+
 .g-dc,
 .g-ac {
   max-width: 48rem;
   margin: auto;
-  padding-bottom: 24px;
+  padding-bottom: 32px;
 }
 
-.g-h,
+.g-h {
+  padding: 24px 20px 4px;
+}
+
+.g-e {
+  margin: 0 0 4px;
+  font-size: 0.8rem;
+  font-weight: 500;
+  opacity: 0.65;
+}
+
+.g-dt {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.g-dt h2 {
+  min-width: 0;
+  margin: 0;
+  font-size: 1.35rem;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.g-dd {
+  margin: 8px 0 0;
+  font-size: 0.9rem;
+  line-height: 1.5;
+  opacity: 0.8;
+}
+
+.g-dm {
+  display: block;
+  margin-top: 8px;
+}
+
 .g-i {
   display: flex;
   align-items: center;
   gap: 14px;
-  margin: 16px;
+  margin: 20px 16px 0;
   padding: 16px;
 }
 
-.g-di {
-  width: 48px;
-  height: 48px;
-  flex: 0 0 48px;
-  border-radius: 10px;
-  color: var(--g1);
-  background: var(--g4);
-  font-size: 1.5rem;
-}
-
-.g-dp,
 .g-ap {
   min-width: 0;
   flex: 1;
 }
 
-.g-dt h2,
 .g-ap h2 {
   margin: 0;
   font-size: 1.1rem;
+  overflow-wrap: anywhere;
 }
 
-.g-dp .g-mu,
 .g-ap .g-mu {
   margin: 4px 0 0;
 }
 
 .g-av {
-  width: 56px;
-  height: 56px;
-  flex: 0 0 56px;
+  width: 48px;
+  height: 48px;
+  flex: 0 0 48px;
   border-radius: 50%;
   object-fit: cover;
-  font-size: 56px;
+  font-size: 48px;
 }
 
-.g-dn .g-o,
-.g-dn .g-o > .icon {
-  color: var(--danger-color);
+/* Empty and error states */
+
+.g-st {
+  padding: 32px 24px;
+  color: inherit;
+  text-align: center;
 }
+
+.g-st > p {
+  margin: 0;
+  font-size: 0.9rem;
+  line-height: 1.5;
+  opacity: 0.7;
+}
+
+.g-st > .g-a {
+  margin-top: 8px;
+}
+
+.g-er {
+  display: flex;
+  max-width: 48rem;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  box-sizing: border-box;
+  margin: 16px;
+  padding: 10px 8px 10px 14px;
+  border-left: 3px solid var(--error-text-color);
+  border-radius: 8px;
+  color: var(--g6);
+  background: var(--popup-background-color);
+  text-align: left;
+}
+
+.g-dc > .g-er,
+.g-ac > .g-er {
+  margin: 16px 16px 0;
+}
+
+.g-c > .g-er {
+  margin: 0;
+  border-radius: 0;
+}
+
+.g-em {
+  min-width: 12rem;
+  flex: 1;
+  margin: 0;
+  font-size: 0.88rem;
+  line-height: 1.45;
+}
+
+.g-dg {
+  flex-basis: 100%;
+  order: 1;
+  font-family: var(--gm);
+  font-size: 0.7rem;
+  opacity: 0.6;
+}
+
+.g-ea {
+  display: flex;
+  gap: 4px;
+  margin-left: auto;
+}
+
+.g-ea > .g-a {
+  min-height: 36px;
+  padding: 6px 10px;
+}
+
+/* Sign-in and device flow */
 
 .g-si,
 .g-dv {
@@ -364,106 +513,145 @@
 }
 
 :is(.g-si, .g-dv) > * {
-  max-width: 360px;
+  width: 100%;
+  max-width: 320px;
 }
 
 .g-logo {
-  width: 72px;
-  height: 72px;
-  flex: 0 0 72px;
-  color: var(--g1);
-  background: var(--g4);
-  border-radius: 18px;
-  font-size: 2.65rem;
+  width: 64px;
+  height: 64px;
+  flex: 0 0 64px;
+  font-size: 3.5rem;
 }
 
 :is(.g-si, .g-dv) h2 {
-  margin: 20px 0 0;
+  margin: 16px 0 0;
   font-size: 1.35rem;
   line-height: 1.35;
 }
 
 .g-auth-copy {
-  margin: 10px 0 0;
+  margin: 8px 0 0;
   line-height: 1.5;
   opacity: 0.72;
 }
 
 :is(.g-si, .g-dv) > .g-a {
-  width: 100%;
   min-height: 48px;
-  margin-top: 16px;
+  margin-top: 20px;
 }
 
-:is(.g-si, .g-dv) > .g-a.text {
+:is(.g-si, .g-dv) > .g-a + .g-a {
   margin-top: 8px;
 }
 
-.g-st {
-  display: flex;
-  align-items: center;
-  flex-direction: column;
-  padding: 24px 16px;
-  color: var(--g6);
-  text-align: center;
-}
-
-.g-st > .icon {
-  margin-bottom: 8px;
-  color: var(--g1);
-  font-size: 1.65rem;
-}
-
-.g-st > p {
-  margin: 0;
-  line-height: 1.45;
-}
-
-.g-st > .g-a {
-  margin-top: 12px;
+:is(.g-si, .g-dv) > .g-mu,
+:is(.g-si, .g-dv) > .g-er {
+  margin-top: 16px;
 }
 
 .g-code {
-  margin-top: 16px;
-  padding: 10px 14px;
+  width: auto;
+  margin-top: 20px;
+  padding: 12px 20px;
   border: 1px solid var(--g3);
-  border-radius: 8px;
-  color: var(--g1);
+  border-radius: 10px;
+  color: var(--g6);
   background: var(--popup-background-color);
-  font-family: var(--editor-font-family, monospace);
-  font-size: 1.65rem;
-  letter-spacing: 0.09em;
+  font-family: var(--gm);
+  font-size: 1.75rem;
+  letter-spacing: 0.12em;
   user-select: all;
 }
 
 .g-code + .g-mu {
-  margin-top: 8px;
+  margin-top: 10px;
+}
+
+/* Loading placeholders: hidden for the first moment so fast responses never
+   flash, then a soft staggered pulse on bars shaped like the real rows. */
+
+.g-skl {
+  animation: g-in 200ms ease-out 150ms both;
 }
 
 .g-sk {
   display: flex;
-  height: 64px;
+  min-height: 56px;
   align-items: center;
-  padding: 0 16px;
+  gap: 12px;
+  box-sizing: border-box;
+  padding: 14px 16px;
 }
 
-.g-sk:not(:last-child) {
-  border-bottom: 1px solid var(--g3);
+.g-sk + .g-sk {
+  border-top: 1px solid var(--g3);
 }
 
-.g-sk::before {
+.g-skl-rich > .g-sk {
+  min-height: 78px;
+}
+
+.g-sr {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.g-sb {
   display: block;
-  width: 58%;
-  height: 11px;
+  height: 12px;
   border-radius: 6px;
   background: var(--g3);
-  content: "";
+  animation: g-pulse 1.4s ease-in-out infinite;
 }
 
-.g-er,
-.g-er > .icon {
-  color: var(--error-text-color);
+.g-sb-d {
+  height: 10px;
 }
+
+.g-sb-m {
+  height: 8px;
+}
+
+.g-sb-h {
+  height: 10px;
+}
+
+.g-sb-i {
+  width: 20px;
+  height: 20px;
+  flex: 0 0 20px;
+}
+
+.g-sk:nth-child(2) .g-sb {
+  animation-delay: 0.1s;
+}
+
+.g-sk:nth-child(3) .g-sb {
+  animation-delay: 0.2s;
+}
+
+.g-sk:nth-child(4) .g-sb {
+  animation-delay: 0.3s;
+}
+
+.g-sk:nth-child(5) .g-sb {
+  animation-delay: 0.4s;
+}
+
+.g-sk:nth-child(6) .g-sb {
+  animation-delay: 0.5s;
+}
+
+.g-sks > .g-sh {
+  padding-top: 13px;
+  padding-bottom: 13px;
+}
+
+/* Interaction */
 
 :is(.g-o, .g-a, .g-t, .g-it > [data-action="github-overflow"]):active {
   background: var(--g4);
@@ -471,6 +659,34 @@
 
 .g-a.primary:active {
   background: var(--button-active-color);
+}
+
+:is(.g-a, .g-o, .g-t):focus-visible,
+.g-it > [data-action="github-overflow"]:focus-visible {
+  outline: 2px solid var(--g1);
+  outline-offset: -2px;
+}
+
+.g-dt h2:focus {
+  outline: none;
+}
+
+@keyframes g-pulse {
+  50% {
+    opacity: 0.45;
+  }
+}
+
+@keyframes g-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes g-rot {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 @media (min-width: 720px) {
@@ -493,5 +709,11 @@
 @media (prefers-reduced-motion: reduce) {
   .github-page .main > .g-ts > .tab-indicator {
     transition: none;
+  }
+
+  .g-skl,
+  .g-sb,
+  .g-ha.g-spin {
+    animation: none;
   }
 }

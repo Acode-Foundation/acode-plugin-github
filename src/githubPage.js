@@ -164,6 +164,10 @@ export class GitHubPage {
     this.#finishDeviceFlow();
     this.#actionError = undefined;
     this.#resetResources();
+    // A filter belongs to the account it was typed for; never carry it (or
+    // its search bar) over to the signed-out screen or another account.
+    this.#hideSearch();
+    this.#query = { gists: '', repositories: '' };
     this.#setRoute({ kind: 'root' });
     return this.render();
   }
@@ -308,7 +312,7 @@ export class GitHubPage {
     }
   }
 
-  #showSearch() {
+  #showSearch({ focus = true } = {}) {
     if (!this.#account || this.#route.kind !== 'root') return;
     if (this.#searchOpen) {
       this.#searchOverlay?.querySelector('input')?.focus();
@@ -344,7 +348,7 @@ export class GitHubPage {
       action: () => this.#hideSearch({ clear: true }),
       id: SEARCH_VIEW_ID,
     });
-    requestAnimationFrame(() => input.focus());
+    if (focus) requestAnimationFrame(() => input.focus());
   }
 
   #hideSearch({ clear = false } = {}) {
@@ -446,7 +450,7 @@ export class GitHubPage {
           actionButton(
             'Use personal access token',
             () => this.#startPatSignIn(),
-            { className: 'primary', icon: 'key' },
+            { className: 'primary', icon: 'vpn_key' },
           ),
           el('p', {
             className: 'g-mu',
@@ -508,8 +512,12 @@ export class GitHubPage {
     const target = this.#master?.querySelector('#github-resource-list');
     if (!target) return;
     const resource = this.#resources[this.#activeTab];
-    if (resource.status === 'idle' || resource.status === 'loading') {
-      target.replaceChildren(skeletonList());
+    const loading = resource.status === 'idle' || resource.status === 'loading';
+    target.setAttribute('aria-busy', String(loading));
+    if (loading && !resource.items.length) {
+      target.replaceChildren(
+        skeletonSection(this.#activeTab === 'repositories' ? 'rich' : 'gist'),
+      );
       return;
     }
     if (resource.error && !resource.items.length) {
@@ -524,10 +532,26 @@ export class GitHubPage {
     );
     const fragment = document.createDocumentFragment();
     if (resource.error) fragment.append(this.#errorNotice(resource.error));
+    const newGist =
+      this.#activeTab === 'gists'
+        ? actionButton(
+            'New gist',
+            async () => {
+              await this.#plugin.openGistFile(this.#plugin.NEW);
+              this.#page.hide();
+            },
+            { className: 'text', icon: 'add' },
+          )
+        : null;
     if (!items.length) {
       fragment.append(
         emptyState(
-          query ? 'No matching results.' : `No ${this.#activeTab} found.`,
+          query
+            ? `Nothing matches \u201c${this.#query[this.#activeTab].trim()}\u201d.`
+            : this.#activeTab === 'repositories'
+              ? 'No repositories yet.'
+              : 'You have no gists yet.',
+          query ? null : newGist,
         ),
       );
     } else if (this.#activeTab === 'repositories') {
@@ -536,26 +560,18 @@ export class GitHubPage {
         (repository) => repository.owner?.login || 'Other',
       )) {
         fragment.append(
-          resourceSection(owner, this.#repositoryList(repositories)),
+          resourceSection(
+            owner,
+            this.#repositoryList(repositories),
+            null,
+            repositories.length,
+          ),
         );
       }
     } else {
       const list = el('div', { className: 'list g-ls' });
       for (const gist of items) list.append(this.#gistRow(gist));
-      fragment.append(
-        resourceSection(
-          'Your gists',
-          list,
-          actionButton(
-            'New gist',
-            async () => {
-              await this.#plugin.openGistFile(this.#plugin.NEW);
-              this.#page.hide();
-            },
-            { icon: 'add' },
-          ),
-        ),
-      );
+      fragment.append(resourceSection('Gists', list, newGist, items.length));
     }
     if (
       this.#activeTab === 'repositories' &&
@@ -589,6 +605,17 @@ export class GitHubPage {
         searchableItems < 2,
     );
     setHidden(this.#headerRefresh, !this.#account);
+    this.#headerRefresh?.classList.toggle('g-spin', this.#isBusy());
+  }
+
+  #isBusy() {
+    if (this.#route.kind === 'repository' || this.#route.kind === 'gist') {
+      return this.#route.data?.status === 'loading';
+    }
+    if (this.#route.kind === 'account') {
+      return this.#installations.status === 'loading';
+    }
+    return this.#resources[this.#activeTab]?.status === 'loading';
   }
 
   #matchesResource(item, query) {
@@ -610,14 +637,17 @@ export class GitHubPage {
       const owner = repository.owner?.login || '';
       const key = `repository:${repository.id || `${owner}/${repository.name}`}`;
       list.append(
-        resourceRow(
-          repository.name,
-          repository.description || 'No description',
-          'folder',
-          () => this.#selectRepository(repository, key),
-          repository.visibility || (repository.private ? 'private' : 'public'),
-          key,
-        ),
+        resourceRow({
+          action: () => this.#selectRepository(repository, key),
+          current:
+            this.#route.kind === 'repository' &&
+            this.#route.key === `${owner}/${repository.name}`,
+          description: repository.description,
+          focusKey: key,
+          labels: repositoryLabels(repository),
+          meta: repositoryMeta(repository),
+          title: repository.name,
+        }),
       );
     }
     return list;
@@ -625,16 +655,17 @@ export class GitHubPage {
 
   #gistRow(gist) {
     const title = gistTitle(gist);
-    const fileCount = Object.keys(gist.files || {}).length;
     const key = `gist:${gist.id}`;
-    const row = resourceRow(
+    const row = resourceRow({
+      action: () => this.#selectGist(gist, key),
+      current: this.#route.kind === 'gist' && this.#route.key === gist.id,
+      description: gistFileSummary(gist),
+      focusKey: key,
+      labels: gist.public === false ? ['Secret'] : [],
+      meta: [relativeTime(gist.updated_at, 'Updated')],
+      mono: 'body',
       title,
-      `${fileCount} file${fileCount === 1 ? '' : 's'}`,
-      'notes',
-      () => this.#selectGist(gist, key),
-      gist.public === true ? 'public' : gist.public === false ? 'secret' : '',
-      key,
-    );
+    });
     row.append(
       this.#overflowButton(`More actions for ${title}`, [
         {
@@ -735,17 +766,18 @@ export class GitHubPage {
     const owner = repository.owner?.login || '';
     const content = el('div', { className: 'g-dc' });
     content.append(
-      detailHeader(
-        repository.name,
-        owner,
-        repository.description || 'Choose a branch to open as a folder.',
-        'folder',
-        repository.visibility || (repository.private ? 'private' : 'public'),
-      ),
+      detailHeader({
+        description: repository.description,
+        eyebrow: owner,
+        labels: repositoryLabels(repository),
+        meta: repositoryMeta(repository),
+        title: repository.name,
+      }),
     );
     let branchContent;
-    if (data.status === 'loading') branchContent = skeletonList(4);
-    else if (data.error) {
+    if (data.status === 'loading' && !data.items.length) {
+      branchContent = skeletonList(4, 'simple');
+    } else if (data.error) {
       branchContent = this.#errorNotice(data.error, () =>
         this.#selectRepository(repository, this.#lastFocus),
       );
@@ -755,13 +787,8 @@ export class GitHubPage {
       const list = el('div', { className: 'list g-ls g-bl' });
       for (const branch of data.items) {
         list.append(
-          resourceRow(
-            branch.name,
-            branch.name === repository.default_branch
-              ? 'Primary branch'
-              : 'Repository branch',
-            'share',
-            async () => {
+          resourceRow({
+            action: async () => {
               await this.#plugin.openRepoAsFolder(
                 owner,
                 repository.name,
@@ -769,8 +796,12 @@ export class GitHubPage {
               );
               this.#page.hide();
             },
-            branch.name === repository.default_branch ? 'default' : '',
-          ),
+            icon: 'share',
+            labels:
+              branch.name === repository.default_branch ? ['Default'] : [],
+            mono: 'title',
+            title: branch.name,
+          }),
         );
       }
       branchContent = list;
@@ -780,7 +811,7 @@ export class GitHubPage {
         'Branches',
         branchContent,
         actionButton(
-          'Create branch',
+          'New branch',
           async () => {
             await this.#plugin.openRepoAsFolder(
               owner,
@@ -789,13 +820,15 @@ export class GitHubPage {
             );
             this.#page.hide();
           },
-          { icon: 'add' },
+          { className: 'text', icon: 'add' },
         ),
+        data.status === 'ready' ? data.items.length : undefined,
       ),
     );
     if (this.#actionError)
       content.prepend(this.#errorNotice(this.#actionError));
     this.#detail.replaceChildren(content);
+    this.#updateHeaderActions();
     this.#focusDetail();
   }
 
@@ -805,17 +838,17 @@ export class GitHubPage {
     const title = gistTitle(gist);
     const content = el('div', { className: 'g-dc' });
     content.append(
-      detailHeader(
+      detailHeader({
+        eyebrow: gist.owner?.login ? `${gist.owner.login} \u00b7 Gist` : 'Gist',
+        labels: gist.public === false ? ['Secret'] : [],
+        meta: [relativeTime(gist.updated_at, 'Updated')],
         title,
-        'Gist',
-        'Choose a file to open it in the editor.',
-        'notes',
-        gist.public === true ? 'public' : gist.public === false ? 'secret' : '',
-      ),
+      }),
     );
     let fileContent;
-    if (data.status === 'loading') fileContent = skeletonList(3);
-    else if (data.error) {
+    if (data.status === 'loading' && !data.items.length) {
+      fileContent = skeletonList(3, 'simple');
+    } else if (data.error) {
       fileContent = this.#errorNotice(data.error, () =>
         this.#selectGist(gist, this.#lastFocus),
       );
@@ -824,9 +857,14 @@ export class GitHubPage {
     } else {
       const list = el('div', { className: 'list g-ls' });
       for (const filename of data.items) {
-        const row = resourceRow(filename, 'Gist file', 'document-text', () => {
-          this.#plugin.openGistFileEntry(gist.id, filename);
-          this.#page.hide();
+        const row = resourceRow({
+          action: () => {
+            this.#plugin.openGistFileEntry(gist.id, filename);
+            this.#page.hide();
+          },
+          icon: 'document-text',
+          mono: 'title',
+          title: filename,
         });
         row.append(
           this.#overflowButton(`More actions for ${filename}`, [
@@ -862,13 +900,15 @@ export class GitHubPage {
             await this.#plugin.openGistFile(gist.id);
             this.#page.hide();
           },
-          { icon: 'add' },
+          { className: 'text', icon: 'add' },
         ),
+        data.status === 'ready' ? data.items.length : undefined,
       ),
     );
     if (this.#actionError)
       content.prepend(this.#errorNotice(this.#actionError));
     this.#detail.replaceChildren(content);
+    this.#updateHeaderActions();
     this.#focusDetail();
   }
 
@@ -898,8 +938,11 @@ export class GitHubPage {
     if (this.#actionError) content.append(this.#errorNotice(this.#actionError));
     if (account.kind === 'github-app') {
       let accessContent;
-      if (this.#installations.status === 'loading') {
-        accessContent = skeletonList(2);
+      if (
+        this.#installations.status === 'loading' &&
+        !this.#installations.items.length
+      ) {
+        accessContent = skeletonList(2, 'simple');
       } else if (this.#installations.error) {
         accessContent = this.#errorNotice(this.#installations.error, () =>
           this.#loadInstallations(),
@@ -911,22 +954,22 @@ export class GitHubPage {
         for (const installation of this.#installations.items) {
           if (!safeGitHubUrl(installation.html_url)) continue;
           accessList.append(
-            resourceRow(
-              installation.account?.login || 'GitHub installation',
-              'Manage selected repositories',
-              'settings',
-              () => this.#openInstallation(installation.html_url),
-            ),
+            resourceRow({
+              action: () => this.#openInstallation(installation.html_url),
+              description: 'Manage selected repositories on GitHub',
+              icon: 'settings',
+              title: installation.account?.login || 'GitHub installation',
+            }),
           );
         }
         if (safeGitHubUrl(this.#config.installUrl)) {
           accessList.append(
-            resourceRow(
-              'Add an installation',
-              'Choose another account or organization',
-              'add',
-              () => this.#openInstallation(this.#config.installUrl),
-            ),
+            resourceRow({
+              action: () => this.#openInstallation(this.#config.installUrl),
+              description: 'Grant access to another account or organization',
+              icon: 'add',
+              title: 'Add an installation',
+            }),
           );
         }
         accessContent = accessList.children.length
@@ -940,42 +983,38 @@ export class GitHubPage {
     });
     if (this.#plugin.authenticationMode !== 'legacy') {
       accountList.append(
-        resourceRow(
-          'Reconnect or switch',
-          'Connect a different GitHub account',
-          'cached',
-          () => this.#startSignIn(),
-        ),
+        resourceRow({
+          action: () => this.#startSignIn(),
+          description: 'Sign in again or use a different GitHub account',
+          icon: 'cached',
+          title: 'Reconnect or switch',
+        }),
       );
     }
     accountList.append(
-      resourceRow(
-        account.kind === 'pat'
-          ? 'Replace personal access token'
-          : 'Use personal access token',
-        'Connect with an existing GitHub token',
-        'key',
-        () => this.#startPatSignIn(),
-      ),
-      resourceRow(
-        'Clear GitHub cache',
-        'Refresh repositories, branches, and gists',
-        'delete_outline',
-        () => this.#plugin.clearCache(),
-      ),
+      resourceRow({
+        action: () => this.#startPatSignIn(),
+        description: 'Connect with an existing GitHub token',
+        icon: 'vpn_key',
+        title:
+          account.kind === 'pat'
+            ? 'Replace personal access token'
+            : 'Use personal access token',
+      }),
+      resourceRow({
+        action: () => this.#plugin.clearCache(),
+        description: 'Reload repositories, branches, and gists from GitHub',
+        icon: 'delete_outline',
+        title: 'Clear GitHub cache',
+      }),
     );
     content.append(resourceSection('Account', accountList));
     const signOutList = el('div', {
       className: 'list g-ls g-dn',
     });
     signOutList.append(
-      resourceRow(
-        'Sign out on this device',
-        account.kind === 'github-app'
-          ? 'Remove the encrypted session from this device'
-          : 'Remove the personal access token from this device',
-        'logout',
-        async () => {
+      resourceRow({
+        action: async () => {
           const accepted = await globalThis.acode?.confirm?.(
             'GitHub',
             'Sign out on this device?',
@@ -983,10 +1022,17 @@ export class GitHubPage {
           if (accepted === false) return;
           await this.#runAction(() => this.#plugin.signOut());
         },
-      ),
+        description:
+          account.kind === 'github-app'
+            ? 'Remove the encrypted session from this device'
+            : 'Remove the personal access token from this device',
+        icon: 'logout',
+        title: 'Sign out',
+      }),
     );
     content.append(resourceSection('Session', signOutList));
     this.#detail.replaceChildren(content);
+    this.#updateHeaderActions();
     if (this.#installations.status === 'idle') this.#loadInstallations();
     this.#focusDetail();
   }
@@ -1288,8 +1334,8 @@ export class GitHubPage {
 
   #errorNotice(error, retry) {
     const { action, message } = recoveryFor(error);
-    const box = el('div', { className: 'g-er g-st' }, [
-      el('div', { text: message }),
+    const box = el('div', { className: 'g-er', role: 'alert' }, [
+      el('p', { className: 'g-em', text: message }),
     ]);
     const diagnostic = diagnosticCode(error);
     if (diagnostic) {
@@ -1300,8 +1346,13 @@ export class GitHubPage {
         }),
       );
     }
-    if (retry) box.append(actionButton('Retry', retry));
-    if (action) box.append(actionButton(action.label, action.run));
+    const actions = el('div', { className: 'g-ea' }, [
+      retry ? actionButton('Retry', retry, { className: 'text' }) : null,
+      action
+        ? actionButton(action.label, action.run, { className: 'text' })
+        : null,
+    ]);
+    if (actions.children.length) box.append(actions);
     return box;
   }
 
@@ -1319,6 +1370,15 @@ export class GitHubPage {
     if (route.kind === 'root') this.#removeInternalBack();
     else this.#ensureInternalBack();
     this.#renderHeader();
+    this.#restoreSearch();
+  }
+
+  // A filter kept while drilling in must stay visible (and clearable) once
+  // the list is back on screen.
+  #restoreSearch() {
+    if (this.#route.kind === 'root' && this.#query[this.#activeTab].trim()) {
+      this.#showSearch({ focus: false });
+    }
   }
 
   #ensureInternalBack() {
@@ -1340,6 +1400,7 @@ export class GitHubPage {
     this.#renderHeader();
     this.#renderMaster();
     this.#renderDetail();
+    this.#restoreSearch();
     requestAnimationFrame(() => {
       const selector = this.#lastFocus
         ? `[data-focus-key="${escapeSelector(this.#lastFocus)}"]`
@@ -1484,46 +1545,73 @@ function setHidden(node, hidden) {
   node.setAttribute('aria-hidden', String(hidden));
 }
 
-function resourceRow(title, meta, icon, action, badge, focusKey) {
+function resourceRow({
+  action,
+  current = false,
+  description,
+  focusKey,
+  icon,
+  labels = [],
+  meta = [],
+  mono,
+  title,
+}) {
   const wrap = el('div', { className: 'list-item g-it' });
   const button = el('button', {
-    className: 'g-o',
+    className: icon ? 'g-o g-oi' : 'g-o',
     type: 'button',
   });
   button.addEventListener('click', action);
   button.dataset.action = 'open';
-  if (focusKey) {
-    button.dataset.focusKey = focusKey;
+  if (focusKey) button.dataset.focusKey = focusKey;
+  if (current) button.setAttribute('aria-current', 'true');
+  const metaItems = meta.filter(Boolean);
+  if (icon) {
+    button.append(el('span', { ariaHidden: true, className: `icon ${icon}` }));
   }
-  const titleLine = el('span', { className: 'g-rh' }, [
-    el('span', { className: 'g-rt', text: title }),
-    badge
-      ? el('span', {
-          className: 'g-b',
-          text: badge,
-        })
-      : null,
-  ]);
   button.append(
-    el('span', { className: `icon ${icon}` }),
     el('span', { className: 'g-rc' }, [
-      titleLine,
-      meta
+      el('span', { className: 'g-rh' }, [
+        el('span', {
+          className: mono === 'title' ? 'g-rt g-mono' : 'g-rt',
+          text: title,
+        }),
+        ...labels.map(label),
+      ]),
+      description
         ? el('span', {
-            className: 'g-rm',
-            text: meta,
+            className: mono === 'body' ? 'g-rd g-mono' : 'g-rd',
+            text: description,
           })
         : null,
+      metaItems.length ? metaLine(metaItems, 'g-rm') : null,
     ]),
-    el('span', { className: 'icon arrow_forward_ios', ariaHidden: true }),
   );
   wrap.append(button);
   return wrap;
 }
 
-function resourceSection(label, content, action) {
+function label(text) {
+  return el('span', { className: 'g-b', text });
+}
+
+function metaLine(items, className) {
+  const line = el('span', { className });
+  items.forEach((item, index) => {
+    if (index) line.append(el('span', { ariaHidden: true, text: ' \u00b7 ' }));
+    line.append(el('span', { text: item }));
+  });
+  return line;
+}
+
+function resourceSection(title, content, action, count) {
   const heading = el('div', { className: 'g-sh' }, [
-    el('h2', { className: 'g-sl', text: label }),
+    el('h2', { className: 'g-sl' }, [
+      el('span', { text: title }),
+      Number.isInteger(count)
+        ? el('span', { className: 'g-sn', text: String(count) })
+        : null,
+    ]),
     action,
   ]);
   return el('section', { className: 'g-sx' }, [
@@ -1532,43 +1620,126 @@ function resourceSection(label, content, action) {
   ]);
 }
 
-function detailHeader(title, eyebrow, description, icon, badge) {
+function detailHeader({ description, eyebrow, labels = [], meta = [], title }) {
   const heading = el('h2', { text: title });
   heading.tabIndex = -1;
+  const metaItems = meta.filter(Boolean);
   return el('section', { className: 'g-h' }, [
-    el('span', {
-      ariaHidden: true,
-      className: `icon ${icon} g-di`,
-    }),
-    el('div', { className: 'g-dp' }, [
-      el('p', { className: 'g-e', text: eyebrow }),
-      el('div', { className: 'g-dt' }, [
-        heading,
-        badge ? el('span', { className: 'g-b', text: badge }) : null,
-      ]),
-      el('p', { className: 'g-mu', text: description }),
-    ]),
+    eyebrow ? el('p', { className: 'g-e', text: eyebrow }) : null,
+    el('div', { className: 'g-dt' }, [heading, ...labels.map(label)]),
+    description ? el('p', { className: 'g-dd', text: description }) : null,
+    metaItems.length ? metaLine(metaItems, 'g-mu g-dm') : null,
   ]);
 }
 
-function skeletonList(count = 6) {
+// Placeholder rows mirror the real row geometry so content swaps in without
+// a layout jump. Widths vary per row so the list does not read as a grid.
+const SKELETON_WIDTHS = [46, 62, 38, 55, 70, 42, 58, 34];
+
+function skeletonList(count = 6, variant = 'rich') {
   const list = el('div', {
     ariaLabel: 'Loading',
-    className: 'g-skl',
+    className: `g-skl g-skl-${variant}`,
     role: 'status',
   });
   for (let index = 0; index < count; index += 1) {
-    list.append(el('div', { className: 'g-sk' }));
+    const width = SKELETON_WIDTHS[index % SKELETON_WIDTHS.length];
+    const row = el('div', { ariaHidden: true, className: 'g-sk' });
+    if (variant === 'simple')
+      row.append(el('span', { className: 'g-sb g-sb-i' }));
+    const lines = el('div', { className: 'g-sr' }, [bar(`${width}%`)]);
+    if (variant !== 'simple') {
+      lines.append(bar(`${Math.min(92, width + 30)}%`, 'g-sb-d'));
+      lines.append(bar(variant === 'gist' ? '24%' : '36%', 'g-sb-m'));
+    }
+    row.append(lines);
+    list.append(row);
   }
   return list;
 }
 
+function skeletonSection(variant) {
+  return el('section', { className: 'g-sx g-sks' }, [
+    el('div', { ariaHidden: true, className: 'g-sh' }, [bar('28%', 'g-sb-h')]),
+    el('div', { className: 'g-c' }, [skeletonList(6, variant)]),
+  ]);
+}
+
+function bar(width, className = '') {
+  const node = el('span', { className: `g-sb ${className}`.trim() });
+  node.style.width = width;
+  return node;
+}
+
 function emptyState(message, action) {
   return el('section', { className: 'g-st' }, [
-    el('span', { className: 'icon info_outline', ariaHidden: true }),
     el('p', { text: message }),
     action,
   ]);
+}
+
+function repositoryLabels(repository) {
+  const labels = [];
+  if (repository.private || repository.visibility === 'private') {
+    labels.push('Private');
+  } else if (repository.visibility === 'internal') labels.push('Internal');
+  if (repository.archived) labels.push('Archived');
+  if (repository.fork) labels.push('Fork');
+  return labels;
+}
+
+function repositoryMeta(repository) {
+  const stars = Number(repository.stargazers_count);
+  return [
+    repository.language,
+    stars > 0 ? `\u2605 ${compactNumber(stars)}` : '',
+    relativeTime(repository.pushed_at || repository.updated_at, 'Updated'),
+  ];
+}
+
+function gistFileSummary(gist) {
+  const names = Object.keys(gist.files || {});
+  if (!names.length) return '';
+  const shown = names.slice(0, 2).join(', ');
+  return names.length > 2 ? `${shown} +${names.length - 2}` : shown;
+}
+
+function compactNumber(value) {
+  if (value < 1000) return String(value);
+  if (value < 1_000_000) {
+    return `${(value / 1000).toFixed(value < 10_000 ? 1 : 0).replace(/\.0$/, '')}k`;
+  }
+  return `${(value / 1_000_000).toFixed(1).replace(/\.0$/, '')}m`;
+}
+
+const TIME_UNITS = [
+  ['year', 31_536_000],
+  ['month', 2_592_000],
+  ['week', 604_800],
+  ['day', 86_400],
+  ['hour', 3_600],
+  ['minute', 60],
+];
+
+export function relativeTime(value, prefix, now = Date.now()) {
+  const time = Date.parse(value);
+  if (!Number.isFinite(time)) return '';
+  const seconds = Math.round((time - now) / 1000);
+  if (Math.abs(seconds) < 60) return `${prefix} just now`;
+  for (const [unit, size] of TIME_UNITS) {
+    if (Math.abs(seconds) >= size) {
+      const amount = Math.round(seconds / size);
+      if (typeof Intl !== 'undefined' && Intl.RelativeTimeFormat) {
+        const format = new Intl.RelativeTimeFormat(undefined, {
+          numeric: 'auto',
+        });
+        return `${prefix} ${format.format(amount, unit)}`;
+      }
+      const count = Math.abs(amount);
+      return `${prefix} ${count} ${unit}${count === 1 ? '' : 's'} ago`;
+    }
+  }
+  return '';
 }
 
 function gistTitle(gist) {

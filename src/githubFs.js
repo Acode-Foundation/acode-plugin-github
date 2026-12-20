@@ -136,21 +136,42 @@ export default function githubFs(
       async writeFile(data, encoding) {
         if (!path) throw new Error('Cannot write to root directory');
         const message = await getCommitMessage(`update ${path}`);
-        const transformed = await prepareContent(data, encoding);
-        await withGitHub(
-          (client) =>
-            client.writeFile({
-              branch,
-              content: transformed.content,
-              encode: transformed.encode,
-              message,
-              owner,
-              path,
-              repo,
-            }),
-          { write: true },
-        );
-        invalidateMetadata();
+        const transformed = await prepareContent(data, encoding, {
+          binary: true,
+        });
+        const expectedSha =
+          metadata && !Array.isArray(metadata) ? metadata.sha : undefined;
+        let result;
+        try {
+          result = await withGitHub(
+            (client) =>
+              client.writeFile({
+                branch,
+                content: transformed.content,
+                encode: transformed.encode,
+                message,
+                owner,
+                path,
+                repo,
+                sha: expectedSha,
+              }),
+            { write: true },
+          );
+        } catch (error) {
+          if (error?.kind === 'conflict') {
+            invalidateMetadata();
+            throw new Error(
+              `${path} changed on GitHub since it was opened. Reopen the file to get the latest version before saving.`,
+            );
+          }
+          throw error;
+        }
+        const nextSha = result?.content?.sha;
+        if (nextSha && metadata && !Array.isArray(metadata)) {
+          metadata = { ...metadata, sha: nextSha };
+        } else {
+          invalidateMetadata();
+        }
       },
 
       async createFile(name, data = '') {
@@ -279,9 +300,19 @@ export default function githubFs(
     async function getFile() {
       if (!file) {
         const gist = await withGitHub((client) => client.getGist(gistId));
-        file = gist.files[path];
+        file = gist.files?.[path];
       }
       return file;
+    }
+
+    async function getExistingFile() {
+      const current = await getFile();
+      if (!current) {
+        const error = new Error(`Gist file not found: ${path}`);
+        error.kind = 'not-found';
+        throw error;
+      }
+      return current;
     }
 
     return {
@@ -290,7 +321,15 @@ export default function githubFs(
       },
 
       async readFile() {
-        return (await getFile()).content;
+        const current = await getExistingFile();
+        if (current.truncated) {
+          // GitHub only inlines the first megabyte; saving that text back
+          // would silently delete the rest of the file.
+          throw new Error(
+            `${path} is larger than 1 MB and cannot be edited safely in Acode. Open the gist on GitHub instead.`,
+          );
+        }
+        return current.content;
       },
 
       async writeFile(data, encoding) {
@@ -336,11 +375,11 @@ export default function githubFs(
       },
 
       async stat() {
-        const content = await getFile();
+        const content = await getExistingFile();
         return {
           isDirectory: false,
           isFile: true,
-          length: content.size,
+          length: content.size ?? 0,
           name: path,
           type: lookupMimeType(path),
         };
@@ -349,15 +388,28 @@ export default function githubFs(
   }
 }
 
-async function prepareContent(data, encoding) {
+// `binary` targets (repository contents) accept raw bytes, so text encoded in
+// a non-UTF-8 charset is uploaded byte-for-byte. Gists only store text.
+async function prepareContent(data, encoding, { binary = false } = {}) {
   let encode = true;
   if (encoding) {
     if (data instanceof ArrayBuffer && encodings?.decode) {
       data = await encodings.decode(data, encoding);
     }
     if (encodings?.encode) data = await encodings.encode(data, encoding);
-    if (data instanceof ArrayBuffer && encodings?.decode) {
-      data = await encodings.decode(data, encoding);
+    if (ArrayBuffer.isView(data)) {
+      data = data.buffer.slice(
+        data.byteOffset,
+        data.byteOffset + data.byteLength,
+      );
+    }
+    if (data instanceof ArrayBuffer) {
+      if (binary) {
+        data = await bufferToBase64(data);
+        encode = false;
+      } else if (encodings?.decode) {
+        data = await encodings.decode(data, encoding);
+      }
     }
   } else if (data instanceof ArrayBuffer) {
     data = await bufferToBase64(data);

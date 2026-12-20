@@ -203,6 +203,41 @@ test('transient refresh failures retain the encrypted session', async () => {
   assert.equal(store.value.accessToken, 'old-access');
 });
 
+test('rotated refresh tokens survive a transient identity-check failure', async () => {
+  const now = 1_000_000;
+  const store = createStore(githubAppSession({ accessExpiresAt: now + 1_000 }));
+  const transport = createTransport([
+    tokenResponse('new-access', 'new-refresh'),
+  ]);
+  const outage = Object.assign(new Error('offline'), { kind: 'network' });
+
+  await withSourceModule(
+    'githubAuth/authManager.js',
+    {},
+    async ({ GitHubAuthManager }) => {
+      const manager = new GitHubAuthManager({
+        clientId: 'client',
+        createGitHub: () => ({
+          async getAuthenticatedUser() {
+            throw outage;
+          },
+        }),
+        deviceFlow: emptyDeviceFlow(),
+        now: () => now,
+        store,
+        transport,
+      });
+      await assert.rejects(manager.getAccessToken(), hasKind('network'));
+      assert.deepEqual(await manager.getAccount(), account('github-app'));
+    },
+  );
+
+  // The spent refresh token must never be kept once GitHub rotated it.
+  assert.equal(store.clearCalls, 0);
+  assert.equal(store.value.accessToken, 'new-access');
+  assert.equal(store.value.refreshToken, 'new-refresh');
+});
+
 test('invalid or expired refresh credentials clear only the confirmed session', async () => {
   const now = 1_000_000;
   const cases = [
