@@ -202,12 +202,17 @@ test('repositories and gists load lazily with local search and tab state', async
       assert.equal(searchAction.classList.contains('hidden'), true);
       assert.equal(harness.page.querySelector('[role="search"]'), null);
       harness.page.lead.click();
-      assert.equal(searchAction.hidden, false);
-      harness.page.querySelector('[data-action="github-search"]').click();
+      // The kept filter comes back with its search bar so it can be cleared.
+      assert.equal(
+        harness.page.querySelector('[data-action="github-search"]').hidden,
+        true,
+      );
+      assert.notEqual(harness.page.querySelector('[role="search"]'), null);
       assert.equal(
         harness.page.querySelector('[data-action="github-search-input"]').value,
         'acode',
       );
+      assert.equal(findButton(harness.page, 'alpha'), null);
       harness.page.querySelector('[data-action="github-close-search"]').click();
       assert.notEqual(findButton(harness.page, 'alpha'), null);
 
@@ -238,6 +243,46 @@ test('repositories and gists load lazily with local search and tab state', async
   );
 });
 
+test('signing out drops the search bar and its kept filter', async () => {
+  const harness = createHarness({ signedIn: true });
+  await withSourceModule(
+    'githubPage.js',
+    harness.globals,
+    async ({ GitHubPage }) => {
+      const githubPage = installPage(harness, GitHubPage);
+      await githubPage.open();
+      await settle(4);
+
+      harness.page.querySelector('[data-action="github-search"]').click();
+      const search = harness.page.querySelector(
+        '[data-action="github-search-input"]',
+      );
+      search.value = 'acode';
+      search.dispatchEvent(new harness.window.Event('input'));
+      await githubPage.openAccount();
+      await settle(4);
+
+      harness.setAccount(null);
+      await githubPage.accountChanged();
+      await settle(4);
+      assert.equal(harness.page.querySelector('[role="search"]'), null);
+      assert.notEqual(harness.page.querySelector('.g-si'), null);
+
+      harness.setAccount({
+        avatarUrl: null,
+        id: 2,
+        kind: 'github-app',
+        login: 'octocat',
+      });
+      await githubPage.accountChanged();
+      await settle(4);
+      assert.equal(harness.page.querySelector('[role="search"]'), null);
+      assert.notEqual(findButton(harness.page, 'alpha'), null);
+      githubPage.destroy();
+    },
+  );
+});
+
 test('drill-down opens branches and gist files, then hides the page', async () => {
   const harness = createHarness({ signedIn: true });
   await withSourceModule(
@@ -248,9 +293,11 @@ test('drill-down opens branches and gist files, then hides the page', async () =
       await githubPage.open();
       await settle(4);
 
+      assert.doesNotMatch(harness.page.textContent, /\bnull\b|undefined/);
       findButton(harness.page, 'alpha').click();
       await settle(4);
       assert.equal(harness.page.querySelector('.g-w').dataset.route, 'detail');
+      assert.doesNotMatch(harness.page.textContent, /\bnull\b|undefined/);
       assert.equal(harness.page.querySelector('.g-d .g-h').tagName, 'SECTION');
       const branches = [...harness.page.querySelectorAll('.g-d .g-rt')].map(
         (node) => node.textContent,
@@ -675,10 +722,7 @@ test('account content uses native sections and destructive actions use Acode men
         findButton(harness.page, 'Use personal access token'),
         null,
       );
-      assert.notEqual(
-        findButton(harness.page, 'Sign out on this device'),
-        null,
-      );
+      assert.notEqual(findButton(harness.page, 'Sign out'), null);
 
       await githubPage.open('gists');
       await settle(4);
@@ -911,7 +955,7 @@ test('workspace stylesheet stays scoped to Acode primitives and theme tokens', (
     css,
     /\.g-si,\s*\.g-dv\s*{[^}]*padding: 40px 24px;[^}]*background: var\(--g5\);/s,
   );
-  assert.match(css, /\.g-logo\s*{[^}]*width: 72px;[^}]*height: 72px;/s);
+  assert.match(css, /\.g-logo\s*{[^}]*width: 64px;[^}]*height: 64px;/s);
   assert.doesNotMatch(css, /github-launcher-icon/);
   assert.match(
     css,
@@ -924,7 +968,7 @@ test('workspace stylesheet stays scoped to Acode primitives and theme tokens', (
   assert.match(css, /\.g-o\s*{[^}]*color: var\(--g6\);/s);
   assert.match(
     css,
-    /\.g-o\s*{[^}]*min-height: 64px;[^}]*gap: 12px;[^}]*padding: 10px 16px;/s,
+    /\.g-o\s*{[^}]*min-height: 56px;[^}]*gap: 12px;[^}]*padding: 12px 16px;/s,
   );
   assert.match(css, /\.g-rc\s*{[^}]*flex-direction: column;/s);
   assert.match(
@@ -1176,19 +1220,18 @@ test('workspace uses only Acode-supported icon classes', () => {
   ];
   const supported = [
     'share',
-    'notes',
     'document-text',
     'input',
     'cached',
     'delete_outline',
     'launchopen_in_new',
     'historyrestore',
-    'arrow_forward_ios',
+    'vpn_key',
   ];
 
   for (const icon of unsupportedTokens)
     assert.doesNotMatch(source, new RegExp(`\\b${icon}\\b`));
-  for (const icon of ['description', 'login'])
+  for (const icon of ['description', 'login', 'key'])
     assert.doesNotMatch(source, new RegExp(`['"]${icon}['"]`));
   for (const icon of supported)
     assert.match(source, new RegExp(`\\b${icon}\\b`));

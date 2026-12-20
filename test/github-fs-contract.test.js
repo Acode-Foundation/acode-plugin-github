@@ -176,6 +176,7 @@ test('GitHub filesystem preserves writes, creates, deletes, and commit prompts',
       owner: 'octocat',
       path: 'src/index.js',
       repo: 'example',
+      sha: undefined,
     },
     {
       branch: 'main',
@@ -185,6 +186,7 @@ test('GitHub filesystem preserves writes, creates, deletes, and commit prompts',
       owner: 'octocat',
       path: 'src/index.js',
       repo: 'example',
+      sha: undefined,
     },
   ]);
   assert.deepEqual(harness.repositoryCalls.createFile, [
@@ -295,7 +297,103 @@ test('GitHub filesystem records commit cancellation and writes gists', async () 
   );
 });
 
-function createHarness({ promptResult = 'unused' } = {}) {
+test('saves send the opened blob SHA and report concurrent edits', async () => {
+  const harness = createHarness();
+  await withSourceModule(
+    'githubFs.js',
+    harness.globals,
+    async ({ default: githubFs }) => {
+      githubFs(
+        harness.token,
+        { askCommitMessage: false },
+        harness.dependencies,
+      );
+      const file = harness.open('gh://repo/octocat/example@main/src/index.js');
+      await file.readFile('utf-8');
+      harness.writeResult = { content: { sha: 'next-sha', size: 5 } };
+      await file.writeFile('first', 'utf-8');
+      assert.equal((await file.stat()).length, 5);
+      await file.writeFile('second', 'utf-8');
+      assert.deepEqual(
+        harness.repositoryCalls.writeFile.map(({ sha }) => sha),
+        ['file-sha', 'next-sha'],
+      );
+
+      harness.writeError = Object.assign(new Error('conflict'), {
+        kind: 'conflict',
+      });
+      await assert.rejects(
+        file.writeFile('third', 'utf-8'),
+        /changed on GitHub since it was opened/,
+      );
+      // Retrying without reopening must not fall back to the latest SHA.
+      await assert.rejects(
+        file.writeFile('third', 'utf-8'),
+        /changed on GitHub since it was opened/,
+      );
+      assert.deepEqual(
+        harness.repositoryCalls.writeFile.slice(2).map(({ sha }) => sha),
+        ['next-sha', 'next-sha'],
+      );
+    },
+  );
+});
+
+test('non-UTF-8 repository saves upload the encoded bytes unchanged', async () => {
+  const harness = createHarness({ encodeBytes: true });
+  await withSourceModule(
+    'githubFs.js',
+    harness.globals,
+    async ({ default: githubFs }) => {
+      githubFs(
+        harness.token,
+        { askCommitMessage: false },
+        harness.dependencies,
+      );
+      const file = harness.open('gh://repo/octocat/example@main/src/index.js');
+      await file.writeFile('caf\u00e9', 'windows-1252');
+      const [call] = harness.repositoryCalls.writeFile;
+      assert.equal(call.encode, false);
+      assert.deepEqual(
+        [...Buffer.from(call.content, 'base64')],
+        [0x63, 0x61, 0x66, 0xe9],
+      );
+    },
+  );
+});
+
+test('truncated or missing gist files fail clearly instead of losing data', async () => {
+  const harness = createHarness({
+    gistFiles: {
+      'big.txt': { content: 'partial', filename: 'big.txt', truncated: true },
+    },
+  });
+  await withSourceModule(
+    'githubFs.js',
+    harness.globals,
+    async ({ default: githubFs }) => {
+      githubFs(
+        harness.token,
+        { askCommitMessage: false },
+        harness.dependencies,
+      );
+      await assert.rejects(
+        harness.open('gh://gist/abc123/big.txt').readFile(),
+        /larger than 1 MB/,
+      );
+      const missing = harness.open('gh://gist/abc123/missing.txt');
+      assert.equal(await missing.exists(), false);
+      await assert.rejects(missing.stat(), /Gist file not found/);
+    },
+  );
+});
+
+function createHarness({
+  encodeBytes = false,
+  gistFiles,
+  promptResult = 'unused',
+} = {}) {
+  const state = { writeError: undefined, writeResult: undefined };
   let providerFactory;
   const createdTokens = [];
   const promptMessages = [];
@@ -343,10 +441,12 @@ function createHarness({ promptResult = 'unused' } = {}) {
     },
     async writeFile(value) {
       repositoryCalls.writeFile.push(value);
+      if (state.writeError) throw state.writeError;
+      return state.writeResult;
     },
   };
   const gistData = {
-    files: {
+    files: gistFiles || {
       'notes.md': { content: '# Notes', filename: 'notes.md', size: 7 },
     },
   };
@@ -378,6 +478,9 @@ function createHarness({ promptResult = 'unused' } = {}) {
             return `decoded:${encoding}:${Buffer.from(data).toString()}`;
           },
           async encode(data, encoding) {
+            if (encodeBytes) {
+              return Uint8Array.from(data, (char) => char.charCodeAt(0));
+            }
             return `encoded:${encoding}:${data}`;
           },
         },
@@ -409,6 +512,12 @@ function createHarness({ promptResult = 'unused' } = {}) {
   };
 
   return {
+    set writeError(value) {
+      state.writeError = value;
+    },
+    set writeResult(value) {
+      state.writeResult = value;
+    },
     createdTokens,
     dependencies: { createGitHub },
     gistCalls,

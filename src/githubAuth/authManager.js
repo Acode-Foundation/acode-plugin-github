@@ -228,6 +228,18 @@ export class GitHubAuthManager {
         await this.#invalidateCurrentSession(epoch);
         throw new GitHubAuthError('refresh-revoked');
       }
+      // GitHub refresh tokens are single-use: the old one is already spent.
+      // Persist the rotated tokens with the known identity so a transient
+      // identity-check failure cannot turn into a forced sign-out later.
+      this.#assertCurrent(epoch);
+      await this.#commitSession(
+        createSession('github-app', tokens, {
+          avatar_url: session.avatarUrl,
+          id: session.accountId,
+          login: session.login,
+        }),
+        epoch,
+      );
       throw error;
     }
     this.#assertCurrent(epoch);

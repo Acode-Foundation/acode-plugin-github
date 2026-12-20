@@ -169,6 +169,10 @@ export function sendNativeRequest(http, url, options, success, failure) {
 }
 
 function parseResponse(response) {
+  if (response && response.data === undefined && response.error !== undefined) {
+    // Failed (4xx) native responses carry their body in `error`.
+    response = { ...response, data: response.error };
+  }
   if (typeof response?.data === 'object' && response.data !== null) {
     return response.data;
   }

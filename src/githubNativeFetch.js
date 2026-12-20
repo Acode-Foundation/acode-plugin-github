@@ -120,7 +120,10 @@ function headersToObject(value) {
 function toResponse(response, url) {
   const status = Number(response.status);
   const empty = status === 204 || status === 205 || status === 304;
-  return new NativeResponse(empty ? null : String(response.data ?? ''), {
+  // cordova-plugin-advanced-http puts the body of a non-2xx response in
+  // `error` rather than `data`; keep it so GitHub's message is preserved.
+  const body = response.data ?? response.error;
+  return new NativeResponse(empty ? null : String(body ?? ''), {
     headers: response.headers,
     status,
     statusText: response.statusText,

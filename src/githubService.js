@@ -90,6 +90,12 @@ export function normalizeGitHubError(error, diagnostic = {}) {
     kind = 'not-found';
   } else if (status === 409) {
     kind = 'conflict';
+  } else if (
+    status === 422 &&
+    /fast[- ]forward|does not match|reference update failed/i.test(apiMessage)
+  ) {
+    // The branch or file moved underneath this write.
+    kind = 'conflict';
   } else if (status === 400 || status === 422) {
     kind = 'validation';
   } else if (status >= 500) {
@@ -208,16 +214,21 @@ export class GitHubService {
     owner,
     path,
     repo,
+    sha: expectedSha,
   }) {
-    let sha;
-    try {
-      const current = await this.#getContent(owner, repo, path, branch);
-      if (Array.isArray(current.data)) {
-        throw new GitHubError('validation', { status: current.status });
+    // When the caller knows which blob it edited, send that SHA so GitHub
+    // rejects the write with a conflict instead of overwriting newer commits.
+    let sha = expectedSha;
+    if (!sha) {
+      try {
+        const current = await this.#getContent(owner, repo, path, branch);
+        if (Array.isArray(current.data)) {
+          throw new GitHubError('validation', { status: current.status });
+        }
+        sha = current.data.sha;
+      } catch (error) {
+        if (error.kind !== 'not-found') throw error;
       }
-      sha = current.data.sha;
-    } catch (error) {
-      if (error.kind !== 'not-found') throw error;
     }
 
     return this.#putFile({

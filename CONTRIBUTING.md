@@ -138,17 +138,17 @@ documentation or storage behavior.
 
 ## npm commands
 
-| Command | Purpose |
-| --- | --- |
-| `npm run dev` | Watch a development bundle using `.env.local`, rebuild `dist.zip`, and serve it over HTTP. |
-| `npm run dev:release` | Watch and serve a minimized production bundle using `.env`. |
-| `npm run dev -- --release` | Compatibility spelling for `npm run dev:release`. |
-| `npm run build` | Create the minimized production bundle using `.env` and package it into `dist.zip`. |
-| `npm test` | Run all Node unit and HTTP integration tests. |
-| `npm run check` | Check formatting, recommended lint rules, and import organization with Biome. |
-| `npm run check:fix` | Apply Biome's safe formatting, lint, and import fixes. |
-| `npm run deps:audit` | Require npm's low-severity security audit to pass. |
-| `npm run deps:outdated` | Report outdated direct dependencies as JSON. |
+| Command                    | Purpose                                                                                    |
+| -------------------------- | ------------------------------------------------------------------------------------------ |
+| `npm run dev`              | Watch a development bundle using `.env.local`, rebuild `dist.zip`, and serve it over HTTP. |
+| `npm run dev:release`      | Watch and serve a minimized production bundle using `.env`.                                |
+| `npm run dev -- --release` | Compatibility spelling for `npm run dev:release`.                                          |
+| `npm run build`            | Create the minimized production bundle using `.env` and package it into `dist.zip`.        |
+| `npm test`                 | Run all Node unit and HTTP integration tests.                                              |
+| `npm run check`            | Check formatting, recommended lint rules, and import organization with Biome.              |
+| `npm run check:fix`        | Apply Biome's safe formatting, lint, and import fixes.                                     |
+| `npm run deps:audit`       | Require npm's low-severity security audit to pass.                                         |
+| `npm run deps:outdated`    | Report outdated direct dependencies as JSON.                                               |
 
 ## Code and test expectations
 

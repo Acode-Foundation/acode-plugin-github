@@ -87,7 +87,14 @@ export class GitHubAccountController {
   async getAccessToken() {
     if (!this.#available) throw new GitHubAuthError('unavailable');
     if (this.#legacyToken) return this.#legacyToken;
-    return this.#authManager.getAccessToken();
+    const epoch = this.#credentialEpoch;
+    try {
+      return await this.#authManager.getAccessToken();
+    } catch (error) {
+      // A refresh GitHub rejects clears the session before any request runs.
+      if (isRevokedSession(error)) await this.#syncInvalidatedAccount(epoch);
+      throw error;
+    }
   }
 
   async run(operation, { write = false } = {}) {
@@ -193,10 +200,35 @@ export class GitHubAccountController {
         this.#credentialEpoch,
       );
     }
-    return this.#authManager.runWithToken(
-      (token) => operation(this.#createGitHub(token)),
-      { retryOnUnauthorized: !write },
-    );
+    return this.#runManagedOperation(operation, write);
+  }
+
+  async #runManagedOperation(operation, write) {
+    const epoch = this.#credentialEpoch;
+    try {
+      return await this.#authManager.runWithToken(
+        (token) => operation(this.#createGitHub(token)),
+        { retryOnUnauthorized: !write },
+      );
+    } catch (error) {
+      if (isRevokedSession(error)) await this.#syncInvalidatedAccount(epoch);
+      throw error;
+    }
+  }
+
+  // The auth manager clears a session that GitHub revoked; mirror that here
+  // so the workspace and token waiters see the signed-out state.
+  async #syncInvalidatedAccount(epoch) {
+    let account;
+    try {
+      account = await this.#authManager.getAccount();
+    } catch (_error) {
+      return;
+    }
+    if (account || !this.#account || epoch !== this.#credentialEpoch) return;
+    this.#credentialEpoch += 1;
+    this.#account = null;
+    this.#setAccount(null);
   }
 
   async #replaceCredentials(replace) {
@@ -296,4 +328,8 @@ export class GitHubAccountController {
 
 export function accountKey(account) {
   return account ? `${account.kind}:${account.id}` : 'signed-out';
+}
+
+function isRevokedSession(error) {
+  return error?.kind === 'invalid-token' || error?.kind === 'refresh-revoked';
 }
