@@ -175,7 +175,13 @@ export class AcodePlugin {
       this.token = await this.#account.getAccessToken();
       return this.token;
     } catch (error) {
-      if (error?.kind !== 'invalid-token') throw error;
+      // A revoked refresh token needs a new sign-in just like a missing one.
+      if (
+        error?.kind !== 'invalid-token' &&
+        error?.kind !== 'refresh-revoked'
+      ) {
+        throw error;
+      }
     }
 
     if (

@@ -159,16 +159,21 @@ export default function githubFs(
           );
         } catch (error) {
           if (error?.kind === 'conflict') {
-            invalidateMetadata();
+            // Keep the opened revision: a retried save must keep failing
+            // until the file is reopened, never fall back to the latest SHA.
             throw new Error(
               `${path} changed on GitHub since it was opened. Reopen the file to get the latest version before saving.`,
             );
           }
           throw error;
         }
-        const nextSha = result?.content?.sha;
-        if (nextSha && metadata && !Array.isArray(metadata)) {
-          metadata = { ...metadata, sha: nextSha };
+        const saved = result?.content;
+        if (saved?.sha && metadata && !Array.isArray(metadata)) {
+          metadata = {
+            ...metadata,
+            sha: saved.sha,
+            size: saved.size ?? metadata.size,
+          };
         } else {
           invalidateMetadata();
         }

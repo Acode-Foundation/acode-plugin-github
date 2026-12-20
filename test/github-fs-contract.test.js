@@ -310,8 +310,9 @@ test('saves send the opened blob SHA and report concurrent edits', async () => {
       );
       const file = harness.open('gh://repo/octocat/example@main/src/index.js');
       await file.readFile('utf-8');
-      harness.writeResult = { content: { sha: 'next-sha' } };
+      harness.writeResult = { content: { sha: 'next-sha', size: 5 } };
       await file.writeFile('first', 'utf-8');
+      assert.equal((await file.stat()).length, 5);
       await file.writeFile('second', 'utf-8');
       assert.deepEqual(
         harness.repositoryCalls.writeFile.map(({ sha }) => sha),
@@ -324,6 +325,15 @@ test('saves send the opened blob SHA and report concurrent edits', async () => {
       await assert.rejects(
         file.writeFile('third', 'utf-8'),
         /changed on GitHub since it was opened/,
+      );
+      // Retrying without reopening must not fall back to the latest SHA.
+      await assert.rejects(
+        file.writeFile('third', 'utf-8'),
+        /changed on GitHub since it was opened/,
+      );
+      assert.deepEqual(
+        harness.repositoryCalls.writeFile.slice(2).map(({ sha }) => sha),
+        ['next-sha', 'next-sha'],
       );
     },
   );

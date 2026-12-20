@@ -87,7 +87,14 @@ export class GitHubAccountController {
   async getAccessToken() {
     if (!this.#available) throw new GitHubAuthError('unavailable');
     if (this.#legacyToken) return this.#legacyToken;
-    return this.#authManager.getAccessToken();
+    const epoch = this.#credentialEpoch;
+    try {
+      return await this.#authManager.getAccessToken();
+    } catch (error) {
+      // A refresh GitHub rejects clears the session before any request runs.
+      if (isRevokedSession(error)) await this.#syncInvalidatedAccount(epoch);
+      throw error;
+    }
   }
 
   async run(operation, { write = false } = {}) {
@@ -204,12 +211,7 @@ export class GitHubAccountController {
         { retryOnUnauthorized: !write },
       );
     } catch (error) {
-      if (
-        error?.kind === 'invalid-token' ||
-        error?.kind === 'refresh-revoked'
-      ) {
-        await this.#syncInvalidatedAccount(epoch);
-      }
+      if (isRevokedSession(error)) await this.#syncInvalidatedAccount(epoch);
       throw error;
     }
   }
@@ -326,4 +328,8 @@ export class GitHubAccountController {
 
 export function accountKey(account) {
   return account ? `${account.kind}:${account.id}` : 'signed-out';
+}
+
+function isRevokedSession(error) {
+  return error?.kind === 'invalid-token' || error?.kind === 'refresh-revoked';
 }
