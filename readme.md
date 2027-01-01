@@ -65,7 +65,7 @@ the first megabyte. Open those files on GitHub instead.
 
 ## Your account
 
-Tap your avatar in the GitHub title bar, or run **GitHub account**, to:
+Tap the account icon in the GitHub title bar, or run **GitHub account**, to:
 
 - see which accounts and organizations the app can access, and change them on
   GitHub (**Repository access**)
@@ -100,8 +100,8 @@ deleted only once the encrypted copy has been saved.
 
 - **Signed out or "authentication expired".** Open **GitHub account** and
   reconnect.
-- **A new, renamed, or deleted repository or gist is missing.** Tap refresh in
-  the title bar, or run **Clear GitHub cache**.
+- **A new, renamed, or deleted repository or gist is missing.** Pull
+  down on the list to refresh it, or run **Clear GitHub cache**.
 - **A private or organization repository is missing.** In **GitHub account**,
   open your installation under **Repository access** and select the repository,
   or use **Add an installation** for another organization. An organization
@@ -112,7 +112,8 @@ deleted only once the encrypted copy has been saved.
   Someone else pushed to the file. Reopen it and apply your edit again.
 - **Saving fails for another reason.** Check that the app has write access to
   the repository and that the branch isn't protected against direct pushes.
-- **Offline.** Network errors never sign you out. Reconnect and tap refresh.
+- **Offline.** Network errors never sign you out. Reconnect and pull down to
+  refresh.
 - **The session can't be saved.** Free up storage on the device, then sign in
   again.
 
