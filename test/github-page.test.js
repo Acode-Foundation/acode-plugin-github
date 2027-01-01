@@ -117,12 +117,18 @@ test('legacy PAT accounts omit GitHub App reconnect controls', async () => {
       await githubPage.open('account');
       await settle(3);
 
-      assert.equal(findButton(harness.page, 'Reconnect or switch'), null);
-      assert.notEqual(
-        findButton(harness.page, 'Replace personal access token'),
+      assert.equal(
+        findButton(harness.accountPage, 'Reconnect or switch'),
         null,
       );
-      assert.equal(findButton(harness.page, 'Add an installation'), null);
+      assert.notEqual(
+        findButton(harness.accountPage, 'Replace personal access token'),
+        null,
+      );
+      assert.equal(
+        findButton(harness.accountPage, 'Add an installation'),
+        null,
+      );
       githubPage.destroy();
     },
   );
@@ -149,17 +155,23 @@ test('a provisional PAT renders the workspace with placeholder identity', async 
       await githubPage.open('account');
       await settle(3);
 
-      assert.equal(harness.page.querySelector('.g-si'), null);
-      assert.equal(harness.page.querySelector('.g-i h2').textContent, 'GitHub');
+      assert.equal(harness.accountPage.querySelector('.g-si'), null);
+      assert.equal(
+        harness.accountPage.querySelector('.g-i h2').textContent,
+        'GitHub',
+      );
       assert.match(
-        harness.page.querySelector('.g-i .g-mu').textContent,
+        harness.accountPage.querySelector('.g-i .g-mu').textContent,
         /finishing setup/i,
       );
       assert.notEqual(
-        harness.page.querySelector('.g-i .icon.account_circle'),
+        harness.accountPage.querySelector('.g-i .icon.account_circle'),
         null,
       );
-      assert.doesNotMatch(harness.page.textContent, /could not be reached/i);
+      assert.doesNotMatch(
+        harness.accountPage.textContent,
+        /could not be reached/i,
+      );
       githubPage.destroy();
     },
   );
@@ -265,6 +277,7 @@ test('signing out drops the search bar and its kept filter', async () => {
       harness.setAccount(null);
       await githubPage.accountChanged();
       await settle(4);
+      assert.equal(harness.accountPage.isConnected, false);
       assert.equal(harness.page.querySelector('[role="search"]'), null);
       assert.notEqual(harness.page.querySelector('.g-si'), null);
 
@@ -369,19 +382,70 @@ test('native title-bar controls handle back, search, and account actions', async
       assert.equal(search.hidden, false);
       assert.equal(account.hidden, false);
 
+      const before = account.className;
+      account.click();
       account.click();
       await settle(3);
-      assert.equal(harness.page.dataset.title, 'GitHub account');
-      assert.equal(harness.page.querySelector('.g-w').dataset.route, 'account');
-      assert.equal(search.hidden, true);
-      assert.equal(search.classList.contains('hidden'), true);
-      originalLead.click();
+      assert.equal(harness.accountPages.length, 1);
+      const accountPage = harness.accountPage;
+      assert.equal(accountPage.dataset.title, 'GitHub account');
+      assert.equal(accountPage.isConnected, true);
+      assert.equal(accountPage.previousElementSibling, harness.page);
+      // The GitHub page underneath, its icon included, is left as it was.
       assert.equal(harness.page.dataset.title, 'GitHub');
       assert.equal(harness.page.querySelector('.g-w').dataset.route, 'root');
-      assert.equal(search.hidden, false);
+      assert.equal(account.hidden, false);
+      assert.equal(account.className, before);
+
+      const back = harness.actionIds.get('acode.plugin.github:account');
+      back.action();
+      assert.equal(accountPage.isConnected, false);
+      assert.equal(harness.actionIds.size, 0);
+      assert.equal(harness.page.isConnected, true);
       assert.equal(harness.page.hideCalls, 0);
+
+      account.click();
+      await settle(3);
+      assert.equal(harness.accountPages.length, 2);
+      harness.accountPage.lead.click();
+      assert.equal(harness.accountPage.isConnected, false);
       originalLead.click();
       assert.equal(harness.page.hideCalls, 1);
+      githubPage.destroy();
+    },
+  );
+});
+
+test('a page opened above account does not close the pages below it', async () => {
+  const harness = createHarness({ signedIn: true });
+  let hidden = 0;
+  await withSourceModule(
+    'githubPage.js',
+    harness.globals,
+    async ({ GitHubPage }) => {
+      const githubPage = new GitHubPage({
+        config: harness.config,
+        onHide: () => {
+          hidden += 1;
+        },
+        plugin: harness.plugin,
+      });
+      githubPage.install(harness.page);
+      await githubPage.openAccount();
+      await settle(4);
+
+      // What Acode does to the third page from the top.
+      const placeholder = harness.window.document.createElement('span');
+      harness.page.handler = { $replacement: placeholder };
+      harness.page.replaceWith(placeholder);
+      harness.page.emit('hide');
+      assert.equal(hidden, 0);
+      assert.equal(harness.accountPage.isConnected, true);
+
+      placeholder.replaceWith(harness.page);
+      harness.page.hide();
+      assert.equal(hidden, 1);
+      assert.equal(harness.accountPage.isConnected, false);
       githubPage.destroy();
     },
   );
@@ -400,7 +464,7 @@ test('account avatar keeps a visible fallback until the image loads', async () =
       await githubPage.open('account');
       await settle(4);
 
-      const account = harness.page.querySelector('.g-i');
+      const account = harness.accountPage.querySelector('.g-i');
       assert.notEqual(account.querySelector('.icon.account_circle.g-av'), null);
       assert.equal(account.querySelector('img'), null);
 
@@ -447,34 +511,38 @@ test('successful refresh and back navigation clear stale account errors', async 
       const githubPage = installPage(harness, GitHubPage);
       await githubPage.open('account');
       await settle(3);
-      findButton(harness.page, 'Reconnect or switch').click();
+      findButton(harness.accountPage, 'Reconnect or switch').click();
       await settle(4);
       assert.match(
-        harness.page.textContent,
+        harness.accountPage.textContent,
         /Acode could not process GitHub data/,
       );
       assert.equal(
-        harness.page.textContent.includes('internal detail must stay private'),
+        harness.accountPage.textContent.includes(
+          'internal detail must stay private',
+        ),
         false,
       );
 
-      pullDown(harness, { pane: '.g-d' });
+      pullDown(harness, { page: harness.accountPage, pane: '.g-d' });
       await settle(4);
       assert.equal(
-        harness.page.textContent.includes(
+        harness.accountPage.textContent.includes(
           'Acode could not process GitHub data',
         ),
         false,
       );
 
-      findButton(harness.page, 'Reconnect or switch').click();
+      findButton(harness.accountPage, 'Reconnect or switch').click();
       await settle(4);
-      harness.page.lead.click();
-      assert.equal(
-        harness.page.textContent.includes(
-          'Acode could not process GitHub data',
-        ),
-        false,
+      harness.accountPage.lead.click();
+      assert.equal(harness.accountPage.isConnected, false);
+      await githubPage.openAccount();
+      await settle(4);
+      assert.equal(harness.accountPages.length, 2);
+      assert.doesNotMatch(
+        harness.accountPage.textContent,
+        /Acode could not process GitHub data/,
       );
       githubPage.destroy();
     },
@@ -512,8 +580,11 @@ test('repository failures stay scoped while gists and account remain usable', as
       assert.notEqual(findButton(harness.page, 'Notes'), null);
       await githubPage.openAccount();
       await settle(3);
-      assert.match(harness.page.textContent, /octocat/);
-      assert.notEqual(findButton(harness.page, 'Reconnect or switch'), null);
+      assert.match(harness.accountPage.textContent, /octocat/);
+      assert.notEqual(
+        findButton(harness.accountPage, 'Reconnect or switch'),
+        null,
+      );
       githubPage.destroy();
     },
   );
@@ -701,16 +772,19 @@ test('account content uses native sections and destructive actions use Acode men
       await githubPage.openAccount();
       await settle(4);
 
-      const labels = [...harness.page.querySelectorAll('.g-d .g-sl')]
+      const labels = [...harness.accountPage.querySelectorAll('.g-d .g-sl')]
         .map((node) => node.textContent)
         .sort();
       assert.deepEqual(labels, ['Account', 'Repository access', 'Session']);
-      assert.notEqual(findButton(harness.page, 'Reconnect or switch'), null);
       assert.notEqual(
-        findButton(harness.page, 'Use personal access token'),
+        findButton(harness.accountPage, 'Reconnect or switch'),
         null,
       );
-      assert.notEqual(findButton(harness.page, 'Sign out'), null);
+      assert.notEqual(
+        findButton(harness.accountPage, 'Use personal access token'),
+        null,
+      );
+      assert.notEqual(findButton(harness.accountPage, 'Sign out'), null);
 
       await githubPage.open('gists');
       await settle(4);
@@ -740,7 +814,7 @@ test('installation resume uses the shared repository-access refresh', async () =
       await githubPage.openAccount();
       await settle(4);
 
-      findButton(harness.page, 'Add an installation').click();
+      findButton(harness.accountPage, 'Add an installation').click();
       assert.deepEqual(harness.opened, [harness.config.installUrl]);
       githubPage.handleResume();
       assert.equal(harness.calls.repositoryAccessRefresh, 1);
@@ -789,15 +863,21 @@ test('account changes permanently invalidate older resource requests', async () 
       assert.notEqual(findButton(harness.page, 'account-b-repository'), null);
       await githubPage.openAccount();
       await settle(3);
-      assert.match(harness.page.textContent, /account-b/);
+      assert.match(harness.accountPage.textContent, /account-b/);
 
       accountA.resolve([repository('account-a-repository', 'account-a', 1)]);
       accountAInstallations.resolve([
         { account: { login: 'account-a' }, id: 1 },
       ]);
       await settle(3);
-      assert.equal(findButton(harness.page, 'account-a-repository'), null);
-      assert.equal(harness.page.textContent.includes('account-a'), false);
+      assert.equal(
+        findButton(harness.accountPage, 'account-a-repository'),
+        null,
+      );
+      assert.equal(
+        harness.accountPage.textContent.includes('account-a'),
+        false,
+      );
       githubPage.destroy();
     },
   );
@@ -1542,6 +1622,7 @@ function createHarness({
   const openedFiles = [];
   const openedFolders = [];
   const deletedGists = [];
+  const accountPages = [];
   const menus = [];
   let patPrompts = 0;
   let accountGeneration = 0;
@@ -1657,6 +1738,14 @@ function createHarness({
         require(name) {
           if (name === 'sidebarApps') sidebarRequests += 1;
           if (name === 'contextMenu') return createContextMenu;
+          if (name === 'page') {
+            return (title) => {
+              const stacked = createPage(window);
+              stacked.settitle(title);
+              accountPages.push(stacked);
+              return stacked;
+            };
+          }
           if (name === 'actionStack') {
             return {
               has(id) {
@@ -1716,6 +1805,11 @@ function createHarness({
     deletedGists,
     openedFiles,
     openedFolders,
+    accountPages,
+    get accountPage() {
+      return accountPages.at(-1);
+    },
+    actionIds,
     menus,
     page,
     plugin,
@@ -1764,13 +1858,14 @@ function pullDown(
     beforeEnd,
     beforeMove,
     end = 'touchend',
+    page = harness.page,
     pane = '.g-m',
     wobble,
     x = 0,
     y = 200,
   } = {},
 ) {
-  const target = harness.page.querySelector(pane);
+  const target = page.querySelector(pane);
   const touch = (type, touches) => {
     const event = new harness.window.Event(type, {
       bubbles: true,
@@ -1829,7 +1924,10 @@ function createPage(window) {
     page.hideCalls += 1;
     page.onhide?.();
     page.remove();
-    for (const listener of pageEvents.get('hide') || []) listener.call(page);
+    page.emit('hide');
+  };
+  page.emit = (name) => {
+    for (const listener of pageEvents.get(name) || []) listener.call(page);
   };
   lead.onclick = () => page.hide();
   Object.defineProperty(page, 'lead', {

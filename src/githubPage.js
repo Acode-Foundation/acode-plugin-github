@@ -1,12 +1,15 @@
 import styles from './githubPage.css';
 import { pullToRefresh } from './pullToRefresh';
 
+const ACCOUNT_PAGE_ID = 'acode.plugin.github:account';
 const INTERNAL_VIEW_ID = 'acode.plugin.github:page-view';
 const SEARCH_VIEW_ID = 'acode.plugin.github:page-search';
 
 export class GitHubPage {
   #account;
   #accountGeneration = 0;
+  // The open account page and its content pane, stacked on the GitHub page.
+  #accountPage;
   #activeMenu;
   #actionError;
   #actionStack;
@@ -90,9 +93,9 @@ export class GitHubPage {
 
   async open(view = this.#activeTab) {
     if (!this.#installed) return false;
-    if (view === 'account') {
-      this.#setRoute({ kind: 'account' });
-    } else if (view === 'gists' || view === 'repositories') {
+    if (view === 'account') return this.openAccount();
+    this.#accountPage?.page.hide();
+    if (view === 'gists' || view === 'repositories') {
       this.#activeTab = view;
       if (this.#route.kind !== 'root') {
         this.#setRoute({ kind: 'root' });
@@ -105,8 +108,41 @@ export class GitHubPage {
     return true;
   }
 
-  openAccount() {
-    return this.open('account');
+  async openAccount() {
+    if (!this.#installed) return false;
+    if (!this.#visible || !this.#account) await this.open();
+    // Signed out: the GitHub page below is already showing the sign-in view.
+    if (this.#visible && this.#account) this.#showAccountPage();
+    return true;
+  }
+
+  #showAccountPage() {
+    if (this.#accountPage) return;
+    const Page = acode.require('page');
+    const page = Page('GitHub account');
+    const pane = el('section', {
+      ariaLabel: 'GitHub account',
+      className: 'g-d',
+    });
+    const layout = el('div', { className: 'g-l' }, [pane]);
+    const { indicator, pull } = createPull(layout, async () => {
+      this.#actionError = undefined;
+      await this.#loadRepositories(true);
+    });
+    const root = el('div', { className: 'g-w main' }, [indicator, layout]);
+    root.dataset.route = 'account';
+    page.classList.add('github-page');
+    page.body.replaceChildren(root);
+    page.onhide = () => {
+      pull.reset();
+      this.#actionStack?.remove?.(ACCOUNT_PAGE_ID);
+      this.#accountPage = undefined;
+      this.#actionError = undefined;
+    };
+    this.#accountPage = { page, pane };
+    this.#renderAccount();
+    this.#actionStack?.push?.({ action: page.hide, id: ACCOUNT_PAGE_ID });
+    (globalThis.app || document.body).append(page);
   }
 
   async showFirstUse(firstInit) {
@@ -134,15 +170,17 @@ export class GitHubPage {
     this.#account = account;
     this.#renderHeader();
     if (!this.#account) {
+      const error =
+        accountError || this.#actionError || this.#plugin.startupError;
+      this.#accountPage?.page.hide();
       this.#setRoute({ kind: 'root' });
-      this.#renderSignedOut(
-        accountError || this.#actionError || this.#plugin.startupError,
-      );
+      this.#renderSignedOut(error);
       return;
     }
     this.#renderShell();
     this.#renderMaster();
     this.#renderDetail();
+    this.#renderAccount();
     if (this.#visible) this.#loadActive();
   }
 
@@ -163,6 +201,7 @@ export class GitHubPage {
       ? generation
       : this.#accountGeneration + 1;
     this.#finishDeviceFlow();
+    this.#accountPage?.page.hide();
     this.#actionError = undefined;
     this.#resetResources();
     // A filter belongs to the account it was typed for; never carry it (or
@@ -182,7 +221,10 @@ export class GitHubPage {
         this.#installationRequest = undefined;
         this.#installations = state();
       }
-    } else this.#resetResources();
+    } else {
+      this.#accountPage?.page.hide();
+      this.#resetResources();
+    }
     if (
       !dataset ||
       (dataset === 'gists' && this.#route.kind === 'gist') ||
@@ -201,6 +243,7 @@ export class GitHubPage {
     this.#renderRequest = undefined;
     this.#cancelResourceRequests();
     this.#finishDeviceFlow();
+    this.#accountPage?.page.hide();
     this.#closeMenu();
     this.#hideSearch({ clear: true });
     this.#removeInternalBack();
@@ -247,7 +290,11 @@ export class GitHubPage {
   }
 
   #handlePageHide = () => {
+    // Acode keeps only the top pages in the DOM and swaps the others for a
+    // placeholder. That also fires `hide`, but the page is still open.
+    if (this.#page.handler?.$replacement?.isConnected) return;
     this.#visible = false;
+    this.#accountPage?.page.hide();
     this.#removeInternalBack();
     this.#closeMenu();
     this.#pull?.reset();
@@ -260,14 +307,6 @@ export class GitHubPage {
   #renderHeader() {
     if (!this.#headerAccount || !this.#headerSearch) return;
     this.#updateHeaderActions();
-    this.#headerAccount.classList.toggle(
-      'active',
-      this.#route.kind === 'account',
-    );
-    this.#headerAccount.setAttribute(
-      'aria-pressed',
-      String(this.#route.kind === 'account'),
-    );
     setHidden(this.#headerAccount, !this.#account);
     this.#updatePageTitle();
   }
@@ -276,10 +315,6 @@ export class GitHubPage {
     if (!this.#page?.settitle) return;
     if (globalThis.innerWidth >= 720 || this.#route.kind === 'root') {
       this.#page.settitle('GitHub');
-      return;
-    }
-    if (this.#route.kind === 'account') {
-      this.#page.settitle('GitHub account');
       return;
     }
     if (this.#route.kind === 'repository') {
@@ -383,17 +418,11 @@ export class GitHubPage {
       this.#master,
       this.#detail,
     ]);
-    const indicator = el('div', { ariaHidden: true, className: 'g-pr' }, [
-      el('span', { className: 'icon refresh' }),
-    ]);
-    this.#pull = pullToRefresh({
-      area: layout,
-      getScroller: (target) => target.closest('.g-m, .g-d'),
-      indicator,
-      // Wide layouts show both panes, so refresh the one that was pulled.
-      onRefresh: (pane) =>
-        pane === this.#master ? this.#refreshList() : this.#refreshActive(),
-    });
+    // Wide layouts show both panes, so refresh the one that was pulled.
+    const { indicator, pull } = createPull(layout, (pane) =>
+      pane === this.#master ? this.#refreshList() : this.#refreshActive(),
+    );
+    this.#pull = pull;
     this.#root.replaceChildren(this.#tabs, indicator, layout);
   }
 
@@ -479,7 +508,6 @@ export class GitHubPage {
   #renderMaster() {
     if (!this.#account || !this.#master) return;
     this.#root.dataset.route = this.#route.kind === 'root' ? 'root' : 'detail';
-    if (this.#route.kind === 'account') this.#root.dataset.route = 'account';
     this.#tabs.dataset.active = this.#activeTab;
     for (const tab of this.#tabs.querySelectorAll('[role="tab"]')) {
       const selected = tab.id === `github-tab-${this.#activeTab}`;
@@ -718,11 +746,6 @@ export class GitHubPage {
   #renderDetail() {
     if (!this.#detail || !this.#account) return;
     this.#root.dataset.route = this.#route.kind === 'root' ? 'root' : 'detail';
-    if (this.#route.kind === 'account') {
-      this.#root.dataset.route = 'account';
-      this.#renderAccount();
-      return;
-    }
     if (this.#route.kind === 'repository') {
       this.#renderRepositoryDetail();
       return;
@@ -894,9 +917,10 @@ export class GitHubPage {
 
   #renderAccount() {
     const account = this.#account;
+    const pane = this.#accountPage?.pane;
+    if (!account || !pane) return;
     if (this.#deviceFlow) {
-      this.#detail.replaceChildren(this.#deviceFlowView());
-      this.#focusDetail();
+      pane.replaceChildren(this.#deviceFlowView());
       return;
     }
     const avatar = safeAvatar(account.avatarUrl, 'g-av');
@@ -1011,10 +1035,8 @@ export class GitHubPage {
       }),
     );
     content.append(resourceSection('Session', signOutList));
-    this.#detail.replaceChildren(content);
-    this.#updateHeaderActions();
+    pane.replaceChildren(content);
     if (this.#installations.status === 'idle') this.#loadInstallations();
-    this.#focusDetail();
   }
 
   async #loadActive(force = false) {
@@ -1066,8 +1088,7 @@ export class GitHubPage {
         installations,
         installationError,
       );
-      if (this.#account && this.#route.kind === 'account')
-        this.#renderAccount();
+      this.#renderAccount();
     }
     if (repositoryCurrent || installationCurrent) this.#renderResourceList();
   }
@@ -1094,7 +1115,7 @@ export class GitHubPage {
     const request = { generation: this.#accountGeneration };
     this.#installationRequest = request;
     this.#installations = state('loading', this.#installations.items);
-    if (this.#account && this.#route.kind === 'account') this.#renderAccount();
+    this.#renderAccount();
     try {
       const installations = await this.#plugin.getInstallations();
       if (!this.#isCurrent(request, this.#installationRequest)) return;
@@ -1103,7 +1124,7 @@ export class GitHubPage {
       if (!this.#isCurrent(request, this.#installationRequest)) return;
       this.#installations = state('error', this.#installations.items, error);
     }
-    if (this.#account && this.#route.kind === 'account') this.#renderAccount();
+    this.#renderAccount();
   }
 
   async #refreshList() {
@@ -1114,10 +1135,6 @@ export class GitHubPage {
   async #refreshActive() {
     if (!this.#account) return;
     this.#actionError = undefined;
-    if (this.#route.kind === 'account') {
-      await this.#loadRepositories(true);
-      return;
-    }
     if (this.#route.kind === 'repository') {
       const generation = this.#accountGeneration;
       const request = { generation };
@@ -1312,7 +1329,7 @@ export class GitHubPage {
     } catch (error) {
       this.#actionError = error;
       if (!this.#account) this.#renderSignedOut(error);
-      else if (this.#route.kind === 'account') this.#renderAccount();
+      else if (this.#accountPage) this.#renderAccount();
       else this.#renderDetail();
     }
   }
@@ -1496,6 +1513,19 @@ function el(tagName, options = {}, children = []) {
   const values = Array.isArray(children) ? children : [children];
   node.append(...values.filter(Boolean));
   return node;
+}
+
+function createPull(area, onRefresh) {
+  const indicator = el('div', { ariaHidden: true, className: 'g-pr' }, [
+    el('span', { className: 'icon refresh' }),
+  ]);
+  const pull = pullToRefresh({
+    area,
+    getScroller: (target) => target.closest('.g-m, .g-d'),
+    indicator,
+    onRefresh,
+  });
+  return { indicator, pull };
 }
 
 function actionButton(label, action, options = {}) {
