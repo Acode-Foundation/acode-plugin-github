@@ -870,10 +870,8 @@ test('account changes permanently invalidate older resource requests', async () 
         { account: { login: 'account-a' }, id: 1 },
       ]);
       await settle(3);
-      assert.equal(
-        findButton(harness.accountPage, 'account-a-repository'),
-        null,
-      );
+      assert.match(harness.page.textContent, /account-b-repository/);
+      assert.doesNotMatch(harness.page.textContent, /account-a/);
       assert.equal(
         harness.accountPage.textContent.includes('account-a'),
         false,
