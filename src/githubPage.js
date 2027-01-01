@@ -644,6 +644,7 @@ export class GitHubPage {
             this.#route.key === `${owner}/${repository.name}`,
           description: repository.description,
           focusKey: key,
+          iconNode: repositoryIcon(repository),
           labels: repositoryLabels(repository),
           meta: repositoryMeta(repository),
           title: repository.name,
@@ -769,6 +770,7 @@ export class GitHubPage {
       detailHeader({
         description: repository.description,
         eyebrow: owner,
+        iconNode: repositoryIcon(repository),
         labels: repositoryLabels(repository),
         meta: repositoryMeta(repository),
         title: repository.name,
@@ -942,7 +944,7 @@ export class GitHubPage {
         this.#installations.status === 'loading' &&
         !this.#installations.items.length
       ) {
-        accessContent = skeletonList(2, 'simple');
+        accessContent = skeletonList(2, 'access');
       } else if (this.#installations.error) {
         accessContent = this.#errorNotice(this.#installations.error, () =>
           this.#loadInstallations(),
@@ -1551,6 +1553,7 @@ function resourceRow({
   description,
   focusKey,
   icon,
+  iconNode,
   labels = [],
   meta = [],
   mono,
@@ -1558,7 +1561,7 @@ function resourceRow({
 }) {
   const wrap = el('div', { className: 'list-item g-it' });
   const button = el('button', {
-    className: icon ? 'g-o g-oi' : 'g-o',
+    className: icon || iconNode ? 'g-o g-oi' : 'g-o',
     type: 'button',
   });
   button.addEventListener('click', action);
@@ -1568,7 +1571,7 @@ function resourceRow({
   const metaItems = meta.filter(Boolean);
   if (icon) {
     button.append(el('span', { ariaHidden: true, className: `icon ${icon}` }));
-  }
+  } else if (iconNode) button.append(iconNode);
   button.append(
     el('span', { className: 'g-rc' }, [
       el('span', { className: 'g-rh' }, [
@@ -1620,53 +1623,70 @@ function resourceSection(title, content, action, count) {
   ]);
 }
 
-function detailHeader({ description, eyebrow, labels = [], meta = [], title }) {
+function detailHeader({
+  description,
+  eyebrow,
+  iconNode,
+  labels = [],
+  meta = [],
+  title,
+}) {
   const heading = el('h2', { text: title });
   heading.tabIndex = -1;
   const metaItems = meta.filter(Boolean);
   return el('section', { className: 'g-h' }, [
     eyebrow ? el('p', { className: 'g-e', text: eyebrow }) : null,
-    el('div', { className: 'g-dt' }, [heading, ...labels.map(label)]),
+    el('div', { className: 'g-dt' }, [iconNode, heading, ...labels.map(label)]),
     description ? el('p', { className: 'g-dd', text: description }) : null,
     metaItems.length ? metaLine(metaItems, 'g-mu g-dm') : null,
   ]);
 }
 
-// Placeholder rows mirror the real row geometry so content swaps in without
-// a layout jump. Widths vary per row so the list does not read as a grid.
+// Placeholder rows share the real row classes so content swaps in without a
+// layout jump. Widths vary per row so the list does not read as a grid.
 const SKELETON_WIDTHS = [46, 62, 38, 55, 70, 42, 58, 34];
 
-function skeletonList(count = 6, variant = 'rich') {
+function skeletonList(count, variant) {
   const list = el('div', {
     ariaLabel: 'Loading',
-    className: `g-skl g-skl-${variant}`,
+    className: 'g-skl',
     role: 'status',
   });
   for (let index = 0; index < count; index += 1) {
     const width = SKELETON_WIDTHS[index % SKELETON_WIDTHS.length];
-    const row = el('div', { ariaHidden: true, className: 'g-sk' });
-    if (variant === 'simple')
-      row.append(el('span', { className: 'g-sb g-sb-i' }));
-    const lines = el('div', { className: 'g-sr' }, [bar(`${width}%`)]);
+    const lines = [bar(`${width}%`)];
     if (variant !== 'simple') {
-      lines.append(bar(`${Math.min(92, width + 30)}%`, 'g-sb-d'));
-      lines.append(bar(variant === 'gist' ? '24%' : '36%', 'g-sb-m'));
+      lines.push(bar(`${Math.min(92, width + 30)}%`, 'g-sb-d'));
     }
-    row.append(lines);
-    list.append(row);
+    if (variant === 'rich' || variant === 'gist') {
+      lines.push(bar(variant === 'gist' ? '24%' : '36%', 'g-sb-m'));
+    }
+    list.append(
+      el('div', { ariaHidden: true, className: 'g-o g-sk' }, [
+        variant === 'gist'
+          ? null
+          : el('div', {
+              className:
+                variant === 'rich' ? 'g-sb g-sb-i g-sb-r' : 'g-sb g-sb-i',
+            }),
+        el('div', { className: 'g-rc' }, lines),
+      ]),
+    );
   }
   return list;
 }
 
 function skeletonSection(variant) {
-  return el('section', { className: 'g-sx g-sks' }, [
-    el('div', { ariaHidden: true, className: 'g-sh' }, [bar('28%', 'g-sb-h')]),
-    el('div', { className: 'g-c' }, [skeletonList(6, variant)]),
+  return el('section', { className: 'g-sx' }, [
+    el('div', { ariaHidden: true, className: 'g-sh g-skl' }, [
+      bar('28%', 'g-sb-d'),
+    ]),
+    el('div', { className: 'g-c' }, [skeletonList(8, variant)]),
   ]);
 }
 
 function bar(width, className = '') {
-  const node = el('span', { className: `g-sb ${className}`.trim() });
+  const node = el('div', { className: `g-sb ${className}`.trim() });
   node.style.width = width;
   return node;
 }
@@ -1676,6 +1696,45 @@ function emptyState(message, action) {
     el('p', { text: message }),
     action,
   ]);
+}
+
+// GitHub's own symbols (Octicons, MIT); Acode's icon font has no equivalents.
+const REPOSITORY_ICONS = {
+  fork: 'M5 5.372v.878c0 .414.336.75.75.75h4.5a.75.75 0 0 0 .75-.75v-.878a2.25 2.25 0 1 1 1.5 0v.878a2.25 2.25 0 0 1-2.25 2.25h-1.5v2.128a2.251 2.251 0 1 1-1.5 0V8.5h-1.5A2.25 2.25 0 0 1 3.5 6.25v-.878a2.25 2.25 0 1 1 1.5 0ZM5 3.25a.75.75 0 1 0-1.5 0 .75.75 0 0 0 1.5 0Zm6.75.75a.75.75 0 1 0 0-1.5.75.75 0 0 0 0 1.5Zm-3 8.75a.75.75 0 1 0-1.5 0 .75.75 0 0 0 1.5 0Z',
+  private:
+    'M4 4a4 4 0 0 1 8 0v2h.25c.966 0 1.75.784 1.75 1.75v5.5A1.75 1.75 0 0 1 12.25 15h-8.5A1.75 1.75 0 0 1 2 13.25v-5.5C2 6.784 2.784 6 3.75 6H4Zm8.25 3.5h-8.5a.25.25 0 0 0-.25.25v5.5c0 .138.112.25.25.25h8.5a.25.25 0 0 0 .25-.25v-5.5a.25.25 0 0 0-.25-.25ZM10.5 6V4a2.5 2.5 0 1 0-5 0v2Z',
+  repository:
+    'M2 2.5A2.5 2.5 0 0 1 4.5 0h8.75a.75.75 0 0 1 .75.75v12.5a.75.75 0 0 1-.75.75h-2.5a.75.75 0 0 1 0-1.5h1.75v-2h-8a1 1 0 0 0-.714 1.7.75.75 0 1 1-1.072 1.05A2.495 2.495 0 0 1 2 11.5Zm10.5-1h-8a1 1 0 0 0-1 1v6.708A2.486 2.486 0 0 1 4.5 9h8ZM5 12.25a.25.25 0 0 1 .25-.25h3.5a.25.25 0 0 1 .25.25v3.25a.25.25 0 0 1-.4.2l-1.45-1.087a.249.249 0 0 0-.3 0L5.4 15.7a.25.25 0 0 1-.4-.2Z',
+};
+
+function repositoryIcon(repository) {
+  const isPrivate = repository.private || repository.visibility === 'private';
+  const name = isPrivate ? 'private' : repository.fork ? 'fork' : 'repository';
+  const namespace = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(namespace, 'svg');
+  svg.setAttribute('viewBox', '0 0 16 16');
+  const path = document.createElementNS(namespace, 'path');
+  path.setAttribute('d', REPOSITORY_ICONS[name]);
+  svg.append(path);
+  const icon = el('span', { ariaHidden: true, className: 'icon g-ri' }, svg);
+  icon.dataset.icon = name;
+  // Like github.com, show the owner's avatar; the symbol stays until it loads
+  // and whenever it cannot.
+  const { avatar_url: avatarUrl, type } = repository.owner || {};
+  const url = avatarAddress(avatarUrl);
+  if (!url) return icon;
+  url.searchParams.set('s', '96');
+  const image = el('img', {
+    className: type === 'User' ? 'g-rv g-ru' : 'g-rv',
+  });
+  image.alt = '';
+  image.addEventListener('load', () => icon.replaceChildren(image), {
+    once: true,
+  });
+  image.src = url.href;
+  // Cached images are ready at once, so re-rendered rows do not flicker.
+  if (image.complete && image.naturalWidth) icon.replaceChildren(image);
+  return icon;
 }
 
 function repositoryLabels(repository) {
@@ -1757,32 +1816,35 @@ function groupBy(values, keyFor) {
   return groups;
 }
 
-function safeAvatar(value, className) {
+function avatarAddress(value) {
   try {
     const url = new URL(value);
-    if (
-      url.protocol !== 'https:' ||
-      !['avatars.githubusercontent.com', 'github.com'].includes(url.hostname)
-    ) {
-      return null;
-    }
-    const fallback = el('span', {
-      className: `icon account_circle ${className}`,
-    });
-    const image = el('img', { className });
-    image.addEventListener(
-      'load',
-      () => {
-        fallback.replaceWith(image);
-      },
-      { once: true },
-    );
-    image.alt = '';
-    image.src = url.href;
-    return fallback;
+    return url.protocol === 'https:' &&
+      ['avatars.githubusercontent.com', 'github.com'].includes(url.hostname)
+      ? url
+      : null;
   } catch (_error) {
     return null;
   }
+}
+
+function safeAvatar(value, className) {
+  const url = avatarAddress(value);
+  if (!url) return null;
+  const fallback = el('span', {
+    className: `icon account_circle ${className}`,
+  });
+  const image = el('img', { className });
+  image.addEventListener(
+    'load',
+    () => {
+      fallback.replaceWith(image);
+    },
+    { once: true },
+  );
+  image.alt = '';
+  image.src = url.href;
+  return fallback;
 }
 
 export function safeGitHubUrl(value, pathname) {

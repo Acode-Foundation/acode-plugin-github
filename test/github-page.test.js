@@ -961,10 +961,9 @@ test('workspace stylesheet stays scoped to Acode primitives and theme tokens', (
     css,
     /\.github-page\s*{[^}]*color: var\(--g2\);[^}]*background: var\(--g5\);/s,
   );
-  assert.match(
-    css,
-    /\.g-c,[^{]+{[^}]*color: var\(--g6\);[^}]*background: var\(--popup-background-color\);/s,
-  );
+  assert.match(css, /\.g-c,[^{]+{[^}]*color: var\(--g6\);/s);
+  // Lists sit flat on the page, like Acode's settings.
+  assert.doesNotMatch(css, /\.g-c,[^{]+{[^}]*(?:background|border)/s);
   assert.match(css, /\.g-o\s*{[^}]*color: var\(--g6\);/s);
   assert.match(
     css,
@@ -1197,11 +1196,81 @@ test('workspace surfaces resolve light, dark, and custom Acode themes', () => {
     assert.equal(window.getComputedStyle(page).color, textColor);
     assert.equal(window.getComputedStyle(page).background, surface);
     assert.equal(window.getComputedStyle(card).color, popupText);
-    assert.equal(window.getComputedStyle(card).background, popup);
+    assert.equal(window.getComputedStyle(card).background, '');
     assert.equal(window.getComputedStyle(row).color, popupText);
     assert.equal(window.getComputedStyle(action).color, textColor);
     assert.equal(window.getComputedStyle(action).background, surface);
   }
+});
+
+test('repository rows show an icon for their kind', async () => {
+  const harness = createHarness({ signedIn: true });
+  harness.plugin.getRepositories = async () =>
+    [
+      { name: 'plain' },
+      { name: 'forked', fork: true },
+      { name: 'secret', fork: true, private: true },
+    ].map((item, id) => ({ ...item, id, owner: { login: 'octocat' } }));
+  await withSourceModule(
+    'githubPage.js',
+    harness.globals,
+    async ({ GitHubPage }) => {
+      const githubPage = installPage(harness, GitHubPage);
+      await githubPage.open();
+      await settle(4);
+      const icons = [...harness.page.querySelectorAll('.g-m .g-o > .g-ri')];
+      assert.deepEqual(
+        icons.map((icon) => icon.dataset.icon),
+        ['repository', 'fork', 'private'],
+      );
+      for (const icon of icons) {
+        assert.equal(icon.getAttribute('aria-hidden'), 'true');
+        assert.notEqual(icon.querySelector('svg path'), null);
+      }
+      githubPage.destroy();
+    },
+  );
+});
+
+test('repository rows and details show the owner avatar once it loads', async () => {
+  const harness = createHarness({ signedIn: true });
+  harness.plugin.getRepositories = async () =>
+    [
+      ['safe', 'https://avatars.githubusercontent.com/u/1?v=4'],
+      ['unsafe', 'https://example.com/avatar.png'],
+    ].map(([name, avatar_url], id) => ({
+      id,
+      name,
+      owner: { avatar_url, login: 'octocat', type: 'User' },
+    }));
+  await withSourceModule(
+    'githubPage.js',
+    harness.globals,
+    async ({ GitHubPage }) => {
+      const githubPage = installPage(harness, GitHubPage);
+      await githubPage.open();
+      await settle(4);
+      const [safe, unsafe] = harness.page.querySelectorAll('.g-m .g-ri');
+      assert.notEqual(safe.querySelector('svg'), null);
+      const images = harness.createdImages.filter((image) =>
+        image.classList.contains('g-rv'),
+      );
+      assert.equal(
+        images.some((image) => image.src.includes('example.com')),
+        false,
+      );
+      for (const image of images)
+        image.dispatchEvent(new harness.window.Event('load'));
+      assert.notEqual(safe.querySelector('img.g-ru'), null);
+      assert.equal(safe.querySelector('svg'), null);
+      assert.notEqual(unsafe.querySelector('svg'), null);
+
+      findButton(harness.page, 'safe').click();
+      await settle(4);
+      assert.notEqual(harness.page.querySelector('.g-d .g-dt > .g-ri'), null);
+      githubPage.destroy();
+    },
+  );
 });
 
 test('workspace uses only Acode-supported icon classes', () => {

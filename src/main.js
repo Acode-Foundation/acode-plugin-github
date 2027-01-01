@@ -321,7 +321,9 @@ export class AcodePlugin {
       return;
     }
 
-    const url = githubFs.constructUrl('repo', user, repoName, '/', branch);
+    // No trailing slash: Acode's recents strip it, and open folders are matched
+    // by exact URL, so a slash here would let the same branch open twice.
+    const url = githubFs.constructUrl('repo', user, repoName, '', branch);
     openFolder(url, {
       name: `${user}/${repoName}/${branch}`,
       saveState: false,
