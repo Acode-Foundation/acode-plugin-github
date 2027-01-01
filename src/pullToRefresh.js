@@ -33,42 +33,43 @@ export function pullToRefresh({ area, getScroller, indicator, onRefresh }) {
     const [{ clientX: x, clientY: y }] = event.touches;
     start = { x, y };
     // A render can remove the touched row mid-pull. Its later events then no
-    // longer reach `area`, so the end of the touch is watched on the row.
+    // longer reach `area`, so the rest of the touch is watched on the row.
+    event.target.addEventListener('touchmove', handleMove, { passive: false });
     event.target.addEventListener('touchend', handleEnd);
     event.target.addEventListener('touchcancel', handleEnd);
   });
 
-  // Not passive: a pull has to stop the pane from scrolling or bouncing.
-  area.addEventListener(
-    'touchmove',
-    (event) => {
-      if (!start) return;
-      if (event.touches.length !== 1) {
-        reset();
-        return;
-      }
-      const [{ clientX, clientY }] = event.touches;
-      const x = clientX - start.x;
-      const y = clientY - start.y;
-      if (!pulling) {
-        if (Math.max(Math.abs(x), Math.abs(y)) < SLOP) return;
-        // The first real movement decides between a pull and a normal scroll.
-        if (!event.cancelable || y <= Math.abs(x)) {
-          start = undefined;
-          return;
-        }
-        pulling = true;
-        indicator.classList.add('g-pl');
-      }
-      if (event.cancelable) event.preventDefault();
-      setHeight(Math.max(0, Math.min(MAX_HEIGHT, y * RESISTANCE)));
-    },
-    { passive: false },
-  );
+  // Browsers decide before a touch starts whether its moves can be cancelled.
+  // A standing listener that is not passive keeps that possible for the rows.
+  area.addEventListener('touchmove', () => {}, { passive: false });
 
   return { reset };
 
+  function handleMove(event) {
+    if (!start) return;
+    if (event.touches.length !== 1) {
+      reset();
+      return;
+    }
+    const [{ clientX, clientY }] = event.touches;
+    const x = clientX - start.x;
+    const y = clientY - start.y;
+    if (!pulling) {
+      if (Math.max(Math.abs(x), Math.abs(y)) < SLOP) return;
+      // The first real movement decides between a pull and a normal scroll.
+      if (!event.cancelable || y <= Math.abs(x)) {
+        start = undefined;
+        return;
+      }
+      pulling = true;
+      indicator.classList.add('g-pl');
+    }
+    if (event.cancelable) event.preventDefault();
+    setHeight(Math.max(0, Math.min(MAX_HEIGHT, y * RESISTANCE)));
+  }
+
   function handleEnd(event) {
+    event.currentTarget.removeEventListener('touchmove', handleMove);
     event.currentTarget.removeEventListener('touchend', handleEnd);
     event.currentTarget.removeEventListener('touchcancel', handleEnd);
     if (refresh) return;

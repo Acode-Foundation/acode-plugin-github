@@ -1064,6 +1064,19 @@ test('a pull still ends when a render removes the touched row', async () => {
       await settle(4);
       assert.equal(harness.calls.repositories, 2);
       assert.equal(indicator.style.height, '0px');
+
+      // The pull keeps following the finger after the row is gone.
+      const pulled = { beforeMove: removeRow, pane: '.g-m .g-it' };
+      pullDown(harness, { ...pulled, wobble: { x: 0, y: 200 }, y: 20 });
+      await settle(4);
+      assert.equal(harness.calls.repositories, 2);
+      assert.equal(
+        pullDown(harness, { ...pulled, wobble: { x: 0, y: 20 }, y: 200 }),
+        true,
+      );
+      await settle(4);
+      assert.equal(harness.calls.repositories, 3);
+      assert.equal(indicator.style.height, '0px');
       githubPage.destroy();
     },
   );
@@ -1747,7 +1760,15 @@ function createHarness({
 // Returns whether the page claimed the gesture instead of letting it scroll.
 function pullDown(
   harness,
-  { beforeEnd, end = 'touchend', pane = '.g-m', wobble, x = 0, y = 200 } = {},
+  {
+    beforeEnd,
+    beforeMove,
+    end = 'touchend',
+    pane = '.g-m',
+    wobble,
+    x = 0,
+    y = 200,
+  } = {},
 ) {
   const target = harness.page.querySelector(pane);
   const touch = (type, touches) => {
@@ -1763,6 +1784,7 @@ function pullDown(
   if (wobble) {
     touch('touchmove', [{ clientX: 100 + wobble.x, clientY: 300 + wobble.y }]);
   }
+  beforeMove?.(target);
   const claimed = touch('touchmove', [{ clientX: 100 + x, clientY: 300 + y }]);
   beforeEnd?.(target);
   touch(end, []);
