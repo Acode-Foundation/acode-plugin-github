@@ -1255,10 +1255,12 @@ test('repository rows and details show the owner avatar once it loads', async ()
       const images = harness.createdImages.filter((image) =>
         image.classList.contains('g-rv'),
       );
-      assert.equal(
-        images.some((image) => image.src.includes('example.com')),
-        false,
-      );
+      assert.notEqual(images.length, 0);
+      for (const image of images)
+        assert.equal(
+          new URL(image.src).hostname,
+          'avatars.githubusercontent.com',
+        );
       for (const image of images)
         image.dispatchEvent(new harness.window.Event('load'));
       assert.notEqual(safe.querySelector('img.g-ru'), null);
