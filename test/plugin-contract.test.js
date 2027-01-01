@@ -432,7 +432,7 @@ test('repository listing, branches, creation, and folder URLs are characterized'
       await plugin.openRepoAsFolder('octocat', 'example', 'main');
       assert.deepEqual(harness.openedFolders[0], {
         options: { name: 'octocat/example/main', saveState: false },
-        url: 'gh://repo/octocat/example@main/',
+        url: 'gh://repo/octocat/example@main',
       });
 
       harness.multiPromptResults.push({ branch: 'feature', from: 'main' });
@@ -440,8 +440,29 @@ test('repository listing, branches, creation, and folder URLs are characterized'
       assert.deepEqual(harness.calls.createBranch, [['main', 'feature']]);
       assert.equal(
         harness.openedFolders[1].url,
-        'gh://repo/octocat/example@feature/',
+        'gh://repo/octocat/example@feature',
       );
+      await plugin.destroy();
+    },
+  );
+});
+
+test('a branch reopened from Acode recents matches the folder already open', async () => {
+  const harness = createPluginHarness();
+  await withSourceModule(
+    'main.js',
+    harness.globals,
+    async ({ AcodePlugin }) => {
+      const plugin = new AcodePlugin(harness.dependencies);
+      await plugin.init();
+      for (const branch of ['main', 'feat/nested']) {
+        await plugin.openRepoAsFolder('octocat', 'example', branch);
+        const { url } = harness.openedFolders.at(-1);
+        // Acode's recents drop one trailing slash, and openFolder() only
+        // recognizes an open folder by its exact URL.
+        const recentUrl = url.replace(/\/$/, '');
+        assert.equal(recentUrl, url);
+      }
       await plugin.destroy();
     },
   );

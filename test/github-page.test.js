@@ -961,11 +961,10 @@ test('workspace stylesheet stays scoped to Acode primitives and theme tokens', (
     css,
     /\.github-page\s*{[^}]*color: var\(--g2\);[^}]*background: var\(--g5\);/s,
   );
-  assert.match(
-    css,
-    /\.g-c,[^{]+{[^}]*color: var\(--g6\);[^}]*background: var\(--popup-background-color\);/s,
-  );
-  assert.match(css, /\.g-o\s*{[^}]*color: var\(--g6\);/s);
+  assert.match(css, /\.g-c,[^{]+{[^}]*color: var\(--g2\);/s);
+  // Lists sit flat on the page, like Acode's settings.
+  assert.doesNotMatch(css, /\.g-c,[^{]+{[^}]*(?:background|border)/s);
+  assert.match(css, /\.g-o\s*{[^}]*color: var\(--g2\);/s);
   assert.match(
     css,
     /\.g-o\s*{[^}]*min-height: 56px;[^}]*gap: 12px;[^}]*padding: 12px 16px;/s,
@@ -1196,12 +1195,147 @@ test('workspace surfaces resolve light, dark, and custom Acode themes', () => {
 
     assert.equal(window.getComputedStyle(page).color, textColor);
     assert.equal(window.getComputedStyle(page).background, surface);
-    assert.equal(window.getComputedStyle(card).color, popupText);
-    assert.equal(window.getComputedStyle(card).background, popup);
-    assert.equal(window.getComputedStyle(row).color, popupText);
+    assert.equal(window.getComputedStyle(card).color, textColor);
+    assert.equal(window.getComputedStyle(card).background, '');
+    assert.equal(window.getComputedStyle(row).color, textColor);
     assert.equal(window.getComputedStyle(action).color, textColor);
     assert.equal(window.getComputedStyle(action).background, surface);
   }
+});
+
+test('flat content stays readable when popups and pages differ in lightness', () => {
+  const css = fs.readFileSync(
+    path.join(__dirname, '..', 'src', 'githubPage.css'),
+    'utf8',
+  );
+  const light = 'rgb(250, 250, 250)';
+  const dark = 'rgb(20, 20, 20)';
+  for (const [surface, text] of [
+    [dark, light],
+    [light, dark],
+  ]) {
+    const window = new Window();
+    const style = window.document.createElement('style');
+    style.textContent = css;
+    window.document.head.append(style);
+    const root = window.document.documentElement.style;
+    root.setProperty('--secondary-color', surface);
+    root.setProperty('--secondary-text-color', text);
+    // Popups are the other way around: their text matches the page surface.
+    root.setProperty('--popup-background-color', text);
+    root.setProperty('--popup-text-color', surface);
+
+    const page = window.document.createElement('section');
+    page.className = 'github-page';
+    page.innerHTML = `
+      <div class="g-w">
+        <div class="g-i"><div class="g-ap"><h2 data-flat>octocat</h2></div></div>
+        <div class="g-h"><div class="g-dt"><h2 data-flat>alpha</h2></div></div>
+        <div class="g-c" data-flat>
+          <div class="list g-ls">
+            <div class="list-item g-it">
+              <button class="g-o" data-flat>
+                <span class="g-rc">
+                  <span class="g-rt" data-flat>alpha</span>
+                  <span class="g-rd" data-flat>Description</span>
+                  <span class="g-rm" data-flat>Updated today</span>
+                </span>
+              </button>
+              <button data-action="github-overflow" data-flat></button>
+            </div>
+          </div>
+        </div>
+        <div class="g-er">Error</div>
+        <strong class="g-code">ABCD</strong>
+      </div>
+    `;
+    window.document.body.append(page);
+
+    for (const node of page.querySelectorAll('[data-flat]')) {
+      assert.equal(
+        window.getComputedStyle(node).color,
+        text,
+        `${node.tagName}.${node.className}`,
+      );
+    }
+    for (const selector of ['.g-er', '.g-code']) {
+      const popup = window.getComputedStyle(page.querySelector(selector));
+      assert.equal(popup.color, surface);
+      assert.equal(popup.background, text);
+    }
+  }
+});
+
+test('repository rows show an icon for their kind', async () => {
+  const harness = createHarness({ signedIn: true });
+  harness.plugin.getRepositories = async () =>
+    [
+      { name: 'plain' },
+      { name: 'forked', fork: true },
+      { name: 'secret', fork: true, private: true },
+    ].map((item, id) => ({ ...item, id, owner: { login: 'octocat' } }));
+  await withSourceModule(
+    'githubPage.js',
+    harness.globals,
+    async ({ GitHubPage }) => {
+      const githubPage = installPage(harness, GitHubPage);
+      await githubPage.open();
+      await settle(4);
+      const icons = [...harness.page.querySelectorAll('.g-m .g-o > .g-ri')];
+      assert.deepEqual(
+        icons.map((icon) => icon.dataset.icon),
+        ['repository', 'fork', 'private'],
+      );
+      for (const icon of icons) {
+        assert.equal(icon.getAttribute('aria-hidden'), 'true');
+        assert.notEqual(icon.querySelector('svg path'), null);
+      }
+      githubPage.destroy();
+    },
+  );
+});
+
+test('repository rows and details show the owner avatar once it loads', async () => {
+  const harness = createHarness({ signedIn: true });
+  harness.plugin.getRepositories = async () =>
+    [
+      ['safe', 'https://avatars.githubusercontent.com/u/1?v=4'],
+      ['unsafe', 'https://example.com/avatar.png'],
+    ].map(([name, avatar_url], id) => ({
+      id,
+      name,
+      owner: { avatar_url, login: 'octocat', type: 'User' },
+    }));
+  await withSourceModule(
+    'githubPage.js',
+    harness.globals,
+    async ({ GitHubPage }) => {
+      const githubPage = installPage(harness, GitHubPage);
+      await githubPage.open();
+      await settle(4);
+      const [safe, unsafe] = harness.page.querySelectorAll('.g-m .g-ri');
+      assert.notEqual(safe.querySelector('svg'), null);
+      const images = harness.createdImages.filter((image) =>
+        image.classList.contains('g-rv'),
+      );
+      assert.notEqual(images.length, 0);
+      for (const image of images)
+        assert.equal(
+          new URL(image.src).hostname,
+          'avatars.githubusercontent.com',
+        );
+      for (const image of images)
+        image.dispatchEvent(new harness.window.Event('load'));
+      assert.notEqual(safe.querySelector('img.g-ru'), null);
+      assert.equal(safe.querySelector('svg'), null);
+      assert.notEqual(unsafe.querySelector('svg'), null);
+
+      findButton(harness.page, 'safe').click();
+      await settle(4);
+      assert.notEqual(harness.page.querySelector('.g-d .g-dt > .g-ri'), null);
+      githubPage.destroy();
+    },
+  );
 });
 
 test('workspace uses only Acode-supported icon classes', () => {

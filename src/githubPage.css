@@ -12,6 +12,7 @@
   --g5: var(--secondary-color);
   --g6: var(--popup-text-color);
   --gm: var(--editor-font-family, monospace);
+  --gl: 1px solid var(--g3);
   color: var(--g2);
   background: var(--g5);
 }
@@ -80,16 +81,16 @@
 }
 
 .g-ts > .g-t {
+  min-height: 0;
+  padding: 0;
   border-radius: 0;
   color: var(--g2);
   background: none;
-  opacity: 0.7;
+  font-weight: inherit;
 }
 
 .g-ts > .g-t[aria-selected="true"] {
   color: var(--g1);
-  font-weight: 700;
-  opacity: 1;
 }
 
 .github-page .main > .g-ts > .tab-indicator {
@@ -135,12 +136,18 @@
   display: block;
 }
 
-/* Sections */
+/* Sections: same flat, edge-to-edge lists and accent labels as Acode's
+   settings pages. */
 
 .g-sx {
   max-width: 48rem;
   margin: auto;
-  padding: 20px 16px 0;
+  padding-top: 8px;
+}
+
+.g-sx + .g-sx,
+.g-i + .g-sx {
+  padding-top: 1.2rem;
 }
 
 .g-sh {
@@ -149,7 +156,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 0 4px 6px;
+  padding: 0 16px;
 }
 
 .g-sl {
@@ -158,9 +165,11 @@
   align-items: baseline;
   gap: 8px;
   margin: 0;
-  color: var(--g2);
-  font-size: 0.82rem;
+  color: var(--g1);
+  font-size: 0.84rem;
   font-weight: 600;
+  line-height: 1.3;
+  opacity: 0.82;
   overflow: hidden;
   white-space: nowrap;
 }
@@ -171,21 +180,15 @@
 }
 
 .g-sn {
-  font-weight: 500;
+  color: var(--g2);
+  font-weight: 400;
   font-variant-numeric: tabular-nums;
-  opacity: 0.55;
+  opacity: 0.7;
 }
 
 .g-c,
 .g-i {
-  border: 1px solid var(--g3);
-  border-radius: 12px;
-  color: var(--g6);
-  background: var(--popup-background-color);
-}
-
-.g-c {
-  overflow: hidden;
+  color: var(--g2);
 }
 
 .g-w .g-ls {
@@ -194,14 +197,16 @@
 
 /* Rows */
 
-/* Acode's own `.list > .list-item` adds a bottom border; replace it with a
-   single divider so rows never show a doubled line. */
+/* Acode's own `.list > .list-item` adds a bottom border and a 60px minimum;
+   use a single divider and the height the loading rows share. */
 .g-w .g-ls > .g-it {
+  min-height: 0;
   border: 0;
 }
 
-.g-w .g-ls > .g-it + .g-it {
-  border-top: 1px solid var(--g3);
+.g-w .g-ls > .g-it + .g-it,
+.g-sk + .g-sk {
+  border-top: var(--gl);
 }
 
 .g-o {
@@ -214,7 +219,7 @@
   box-sizing: border-box;
   padding: 12px 16px;
   border: 0;
-  color: var(--g6);
+  color: var(--g2);
   background: none;
   font: inherit;
   text-align: left;
@@ -222,11 +227,37 @@
 
 /* Outranks Acode's `.list > .list-item .icon` (60px square). */
 .g-w .g-ls .g-o > .icon {
-  width: 20px;
-  height: 20px;
-  flex: 0 0 20px;
+  width: 1.4rem;
+  height: 1.4rem;
+  flex: 0 0 1.4rem;
+  color: var(--g2);
   font-size: 1.15rem;
-  opacity: 0.6;
+  opacity: 0.82;
+}
+
+.g-w .g-dt > .g-ri,
+.g-w .g-ls .g-o > .g-ri {
+  width: 1.75rem;
+  height: 1.75rem;
+  flex: 0 0 1.75rem;
+  opacity: 1;
+}
+
+.g-rv {
+  width: 100%;
+  height: 100%;
+  border-radius: 6px;
+  object-fit: cover;
+}
+
+.g-ru {
+  border-radius: 50%;
+}
+
+.g-ri > svg {
+  width: 1.15rem;
+  height: 1.15rem;
+  fill: currentColor;
 }
 
 .g-rc {
@@ -258,44 +289,51 @@
 
 .g-rt {
   flex: 0 1 auto;
+  font-size: 1rem;
   font-weight: 600;
-  line-height: 1.35;
+  line-height: 1.3;
 }
 
 .g-mono {
   font-family: var(--gm);
-  font-size: 0.9em;
+  font-size: 0.9rem;
   font-weight: 500;
 }
 
 .g-rd {
   display: -webkit-box;
-  font-size: 0.8rem;
-  line-height: 1.4;
-  opacity: 0.78;
+  color: var(--g2);
+  font-size: 0.82rem;
+  line-height: 1.35;
+  opacity: 0.7;
   overflow: hidden;
   overflow-wrap: anywhere;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
 }
 
+.g-rd.g-mono {
+  font-size: 0.78rem;
+}
+
 .g-rm,
 .g-mu {
-  font-size: 0.74rem;
+  color: var(--g2);
+  font-size: 0.75rem;
   font-variant-numeric: tabular-nums;
-  line-height: 1.4;
-  opacity: 0.6;
+  line-height: 1.35;
+  opacity: 0.55;
 }
 
 .g-b {
   flex-shrink: 0;
-  padding: 0 7px;
-  border: 1px solid var(--g3);
-  border-radius: 999px;
-  font-size: 0.66rem;
-  font-weight: 600;
-  line-height: 1.6;
-  opacity: 0.85;
+  padding: 0 6px;
+  border-radius: 6px;
+  color: var(--primary-text-color);
+  background: var(--primary-color);
+  font-size: 0.68rem;
+  font-weight: 500;
+  line-height: 1.7;
 }
 
 .g-it > [data-action="github-overflow"] {
@@ -305,13 +343,13 @@
   margin-right: 6px;
   border: 0;
   border-radius: 50%;
-  color: var(--g6);
+  color: var(--g2);
   background: transparent;
   font-size: 1.15rem;
   opacity: 0.7;
 }
 
-.g-dn .g-o {
+.g-dn .g-rt {
   color: var(--danger-color);
 }
 
@@ -337,12 +375,17 @@
 .g-sh > .g-a {
   min-height: 36px;
   gap: 4px;
+  margin-right: -8px;
   padding: 4px 8px;
-  font-size: 0.82rem;
+  font-size: 0.84rem;
 }
 
 .g-w .g-sh > .g-a > .icon {
   font-size: 1rem;
+}
+
+.g-w .g-ls.g-dn .g-o > .icon {
+  color: var(--danger-color);
 }
 
 /* Detail and account */
@@ -355,14 +398,13 @@
 }
 
 .g-h {
-  padding: 24px 20px 4px;
+  padding: 16px 16px 8px;
 }
 
 .g-e {
-  margin: 0 0 4px;
-  font-size: 0.8rem;
-  font-weight: 500;
-  opacity: 0.65;
+  margin: 0 0 2px;
+  font-size: 0.82rem;
+  opacity: 0.7;
 }
 
 .g-dt {
@@ -373,28 +415,33 @@
 .g-dt h2 {
   min-width: 0;
   margin: 0;
-  font-size: 1.35rem;
+  color: var(--g2);
+  font-size: 1.2rem;
   line-height: 1.3;
   overflow-wrap: anywhere;
 }
 
+/* Keep a long name beside the avatar: wrap inside the heading, not the row. */
+:where(.g-dt) > .g-ri + h2 {
+  max-width: calc(100% - 1.75rem - 8px);
+}
+
 .g-dd {
-  margin: 8px 0 0;
-  font-size: 0.9rem;
-  line-height: 1.5;
+  margin: 6px 0 0;
+  font-size: 0.88rem;
+  line-height: 1.45;
   opacity: 0.8;
 }
 
 .g-dm {
   display: block;
-  margin-top: 8px;
+  margin-top: 6px;
 }
 
 .g-i {
   display: flex;
   align-items: center;
   gap: 14px;
-  margin: 20px 16px 0;
   padding: 16px;
 }
 
@@ -450,8 +497,8 @@
   box-sizing: border-box;
   margin: 16px;
   padding: 10px 8px 10px 14px;
-  border-left: 3px solid var(--error-text-color);
-  border-radius: 8px;
+  border: 1px solid var(--error-text-color);
+  border-radius: 10px;
   color: var(--g6);
   background: var(--popup-background-color);
   text-align: left;
@@ -463,8 +510,7 @@
 }
 
 .g-c > .g-er {
-  margin: 0;
-  border-radius: 0;
+  margin: 4px 16px;
 }
 
 .g-em {
@@ -554,7 +600,7 @@
   width: auto;
   margin-top: 20px;
   padding: 12px 20px;
-  border: 1px solid var(--g3);
+  border: var(--gl);
   border-radius: 10px;
   color: var(--g6);
   background: var(--popup-background-color);
@@ -569,86 +615,44 @@
 }
 
 /* Loading placeholders: hidden for the first moment so fast responses never
-   flash, then a soft staggered pulse on bars shaped like the real rows. */
+   flash. Rows reuse `.g-o`, and each bar plus its margin equals the text line
+   it stands for, so real rows replace them without a jump. Bars tint the text
+   color because theme border colors can be vivid. */
 
 .g-skl {
   animation: g-in 200ms ease-out 150ms both;
 }
 
-.g-sk {
-  display: flex;
-  min-height: 56px;
-  align-items: center;
-  gap: 12px;
-  box-sizing: border-box;
-  padding: 14px 16px;
-}
-
-.g-sk + .g-sk {
-  border-top: 1px solid var(--g3);
-}
-
-.g-skl-rich > .g-sk {
-  min-height: 78px;
-}
-
-.g-sr {
-  display: flex;
-  min-width: 0;
-  flex: 1;
-  flex-direction: column;
-  gap: 8px;
-}
-
 .g-sb {
-  display: block;
-  height: 12px;
-  border-radius: 6px;
-  background: var(--g3);
-  animation: g-pulse 1.4s ease-in-out infinite;
+  height: 0.7rem;
+  margin: 0.3rem 0;
+  border-radius: 4px;
+  background: var(--g2);
+  opacity: 0.14;
+  animation: g-pulse 1.5s ease-in-out infinite;
 }
 
 .g-sb-d {
-  height: 10px;
+  height: 0.6rem;
+  margin: 0.2535rem 0;
 }
 
 .g-sb-m {
-  height: 8px;
-}
-
-.g-sb-h {
-  height: 10px;
+  height: 0.5rem;
+  margin: 0.25625rem 0;
 }
 
 .g-sb-i {
-  width: 20px;
-  height: 20px;
-  flex: 0 0 20px;
+  width: 1.4rem;
+  height: 1.4rem;
+  flex: 0 0 1.4rem;
+  margin: 0;
 }
 
-.g-sk:nth-child(2) .g-sb {
-  animation-delay: 0.1s;
-}
-
-.g-sk:nth-child(3) .g-sb {
-  animation-delay: 0.2s;
-}
-
-.g-sk:nth-child(4) .g-sb {
-  animation-delay: 0.3s;
-}
-
-.g-sk:nth-child(5) .g-sb {
-  animation-delay: 0.4s;
-}
-
-.g-sk:nth-child(6) .g-sb {
-  animation-delay: 0.5s;
-}
-
-.g-sks > .g-sh {
-  padding-top: 13px;
-  padding-bottom: 13px;
+.g-sb-r {
+  width: 1.75rem;
+  height: 1.75rem;
+  flex-basis: 1.75rem;
 }
 
 /* Interaction */
@@ -673,7 +677,7 @@
 
 @keyframes g-pulse {
   50% {
-    opacity: 0.45;
+    opacity: 0.06;
   }
 }
 
@@ -698,7 +702,7 @@
     display: block;
     width: var(--gp);
     flex: 0 0 var(--gp);
-    border-right: 1px solid var(--g3);
+    border-right: var(--gl);
   }
 
   .g-d {
