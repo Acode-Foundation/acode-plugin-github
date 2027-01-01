@@ -234,7 +234,7 @@ test('repositories and gists load lazily with local search and tab state', async
           .getAttribute('aria-selected'),
         'true',
       );
-      harness.page.querySelector('[aria-label="Refresh GitHub"]').click();
+      pullDown(harness);
       await settle(4);
       assert.equal(harness.calls.gists, 2);
       assert.equal(harness.calls.repositories, 1);
@@ -340,7 +340,7 @@ test('drill-down opens branches and gist files, then hides the page', async () =
   );
 });
 
-test('native title-bar controls handle back, refresh, and account actions', async () => {
+test('native title-bar controls handle back, search, and account actions', async () => {
   const harness = createHarness({ signedIn: true });
   await withSourceModule(
     'githubPage.js',
@@ -351,9 +351,6 @@ test('native title-bar controls handle back, refresh, and account actions', asyn
       await githubPage.open();
       await settle(4);
 
-      const refresh = harness.page.querySelector(
-        '[data-action="github-refresh"]',
-      );
       const search = harness.page.querySelector(
         '[data-action="github-search"]',
       );
@@ -363,22 +360,15 @@ test('native title-bar controls handle back, refresh, and account actions', asyn
       assert.equal(search.tagName, 'BUTTON');
       assert.equal(search.type, 'button');
       assert.equal(search.getAttribute('aria-label'), 'Search GitHub');
-      assert.equal(refresh.tagName, 'BUTTON');
-      assert.equal(refresh.type, 'button');
-      assert.equal(refresh.getAttribute('aria-label'), 'Refresh GitHub');
       assert.equal(account.tagName, 'BUTTON');
       assert.equal(account.type, 'button');
       assert.equal(account.getAttribute('aria-label'), 'GitHub account');
-      for (const action of [search, refresh, account]) {
-        assert.notEqual(action.dataset.action, undefined);
-      }
+      assert.equal(account.classList.contains('account_circle'), true);
+      assert.equal(account.querySelector('img'), null);
+      assert.equal(harness.page.querySelectorAll('.g-ha').length, 2);
       assert.equal(search.hidden, false);
-      assert.equal(refresh.hidden, false);
       assert.equal(account.hidden, false);
 
-      refresh.click();
-      await settle(4);
-      assert.equal(harness.calls.repositories, 2);
       account.click();
       await settle(3);
       assert.equal(harness.page.dataset.title, 'GitHub account');
@@ -407,18 +397,16 @@ test('account avatar keeps a visible fallback until the image loads', async () =
     harness.globals,
     async ({ GitHubPage }) => {
       const githubPage = installPage(harness, GitHubPage);
-      await githubPage.open();
+      await githubPage.open('account');
       await settle(4);
 
-      const account = harness.page.querySelector(
-        '[data-action="github-account"]',
-      );
-      assert.notEqual(account.querySelector('.icon.account_circle.g-hv'), null);
+      const account = harness.page.querySelector('.g-i');
+      assert.notEqual(account.querySelector('.icon.account_circle.g-av'), null);
       assert.equal(account.querySelector('img'), null);
 
       const image = harness.createdImages.at(-1);
       image.dispatchEvent(new harness.window.Event('load'));
-      assert.equal(account.querySelector('img.g-hv'), image);
+      assert.equal(account.querySelector('img.g-av'), image);
       assert.equal(account.querySelector('.icon.account_circle'), null);
       githubPage.destroy();
     },
@@ -470,7 +458,7 @@ test('successful refresh and back navigation clear stale account errors', async 
         false,
       );
 
-      harness.page.querySelector('[data-action="github-refresh"]').click();
+      pullDown(harness, { pane: '.g-d' });
       await settle(4);
       assert.equal(
         harness.page.textContent.includes(
@@ -918,12 +906,10 @@ test('overlapping refreshes commit only the newest resource request', async () =
         return refreshLoads === 1 ? first.promise : second.promise;
       };
 
-      const refresh = harness.page.querySelector(
-        '[data-action="github-refresh"]',
-      );
-      refresh.click();
+      pullDown(harness);
       await settle();
-      refresh.click();
+      // A plugin-side access change reloads while the pull is still running.
+      githubPage.handleResume(true);
       await settle();
       second.resolve([repository('newest-repository', 'octocat', 3)]);
       await settle(3);
@@ -933,6 +919,164 @@ test('overlapping refreshes commit only the newest resource request', async () =
       await settle(3);
       assert.equal(findButton(harness.page, 'stale-repository'), null);
       assert.notEqual(findButton(harness.page, 'newest-repository'), null);
+      githubPage.destroy();
+    },
+  );
+});
+
+test('pull to refresh reloads once from the top and leaves scrolling alone', async () => {
+  const harness = createHarness({ signedIn: true });
+  await withSourceModule(
+    'githubPage.js',
+    harness.globals,
+    async ({ GitHubPage }) => {
+      const githubPage = installPage(harness, GitHubPage);
+      await githubPage.open();
+      await settle(4);
+      const indicator = harness.page.querySelector('.g-pr');
+      const icon = indicator.querySelector('.icon.refresh');
+      const list = harness.page.querySelector('.g-m');
+
+      // Too short, sideways, upward, cancelled, or not at the top.
+      assert.equal(pullDown(harness, { y: 60 }), true);
+      assert.equal(pullDown(harness, { x: 300 }), false);
+      assert.equal(pullDown(harness, { y: -200 }), false);
+      pullDown(harness, { end: 'touchcancel' });
+
+      // A wobble before the real movement decides nothing.
+      assert.equal(
+        pullDown(harness, { wobble: { x: 0, y: 1 }, y: -200 }),
+        false,
+      );
+      assert.equal(pullDown(harness, { wobble: { x: 1, y: 0 }, y: 60 }), true);
+
+      // The icon grows with the pull.
+      pullDown(harness, { end: 'none', y: 48 });
+      assert.match(icon.style.transform, /scale\(0\.50\)/);
+      pullDown(harness, { end: 'none', y: 144 });
+      assert.match(icon.style.transform, /scale\(1\.50\)/);
+      pullDown(harness, { end: 'touchcancel' });
+      list.scrollTop = 40;
+      assert.equal(pullDown(harness), false);
+      list.scrollTop = 0;
+      await settle(4);
+      assert.equal(harness.calls.repositories, 1);
+      assert.equal(indicator.style.height, '0px');
+
+      const pending = deferred();
+      let loads = 0;
+      harness.plugin.getRepositories = () => {
+        loads += 1;
+        return pending.promise;
+      };
+      assert.equal(pullDown(harness), true);
+      pullDown(harness);
+      await settle();
+      assert.equal(loads, 1);
+      assert.equal(indicator.style.height, '48px');
+      assert.equal(icon.classList.contains('g-spin'), true);
+      assert.notEqual(findButton(harness.page, 'alpha'), null);
+      pending.resolve([repository('fresh', 'octocat', 3)]);
+      await settle(4);
+      assert.notEqual(findButton(harness.page, 'fresh'), null);
+      assert.equal(indicator.style.height, '0px');
+      assert.equal(icon.classList.contains('g-spin'), false);
+
+      // Leaving the view ends its indicator even if the request never does.
+      harness.plugin.getRepositories = () => new Promise(() => {});
+      pullDown(harness);
+      assert.equal(indicator.style.height, '48px');
+      harness.page.querySelector('#github-tab-gists').click();
+      assert.equal(indicator.style.height, '0px');
+      githubPage.destroy();
+    },
+  );
+});
+
+test('going back during a detail refresh frees the list for a new pull', async () => {
+  const harness = createHarness({ signedIn: true });
+  await withSourceModule(
+    'githubPage.js',
+    harness.globals,
+    async ({ GitHubPage }) => {
+      const githubPage = installPage(harness, GitHubPage);
+      await githubPage.open();
+      await settle(4);
+      findButton(harness.page, 'alpha').click();
+      await settle(4);
+      harness.plugin.getBranches = () => new Promise(() => {});
+      pullDown(harness, { pane: '.g-d' });
+      const indicator = harness.page.querySelector('.g-pr');
+      assert.equal(indicator.style.height, '48px');
+      harness.page.lead.click();
+      assert.equal(indicator.style.height, '0px');
+      pullDown(harness);
+      await settle(4);
+      assert.equal(harness.calls.repositories, 2);
+      githubPage.destroy();
+    },
+  );
+});
+
+test('wide layouts refresh the pane that was pulled', async () => {
+  const harness = createHarness({ signedIn: true, wide: true });
+  await withSourceModule(
+    'githubPage.js',
+    harness.globals,
+    async ({ GitHubPage }) => {
+      const githubPage = installPage(harness, GitHubPage);
+      await githubPage.open();
+      await settle(4);
+      findButton(harness.page, 'alpha').click();
+      await settle(4);
+      let branchLoads = 0;
+      harness.plugin.getBranches = async () => {
+        branchLoads += 1;
+        return [{ name: 'main' }];
+      };
+      pullDown(harness);
+      await settle(4);
+      assert.equal(harness.calls.repositories, 2);
+      assert.equal(branchLoads, 0);
+      pullDown(harness, { pane: '.g-d' });
+      await settle(4);
+      assert.equal(harness.calls.repositories, 2);
+      assert.equal(branchLoads, 1);
+      githubPage.destroy();
+    },
+  );
+});
+
+test('a pull still ends when a render removes the touched row', async () => {
+  const harness = createHarness({ signedIn: true });
+  await withSourceModule(
+    'githubPage.js',
+    harness.globals,
+    async ({ GitHubPage }) => {
+      const githubPage = installPage(harness, GitHubPage);
+      await githubPage.open();
+      await settle(4);
+      const indicator = harness.page.querySelector('.g-pr');
+      const removeRow = (row) => row.remove();
+      pullDown(harness, { beforeEnd: removeRow, pane: '.g-m .g-it', y: 60 });
+      assert.equal(indicator.style.height, '0px');
+      pullDown(harness, { beforeEnd: removeRow, pane: '.g-m .g-it' });
+      await settle(4);
+      assert.equal(harness.calls.repositories, 2);
+      assert.equal(indicator.style.height, '0px');
+
+      // The pull keeps following the finger after the row is gone.
+      const pulled = { beforeMove: removeRow, pane: '.g-m .g-it' };
+      pullDown(harness, { ...pulled, wobble: { x: 0, y: 200 }, y: 20 });
+      await settle(4);
+      assert.equal(harness.calls.repositories, 2);
+      assert.equal(
+        pullDown(harness, { ...pulled, wobble: { x: 0, y: 20 }, y: 200 }),
+        true,
+      );
+      await settle(4);
+      assert.equal(harness.calls.repositories, 3);
+      assert.equal(indicator.style.height, '0px');
       githubPage.destroy();
     },
   );
@@ -1611,6 +1755,40 @@ function createHarness({
     menus.push(menu);
     return menu;
   }
+}
+
+// Returns whether the page claimed the gesture instead of letting it scroll.
+function pullDown(
+  harness,
+  {
+    beforeEnd,
+    beforeMove,
+    end = 'touchend',
+    pane = '.g-m',
+    wobble,
+    x = 0,
+    y = 200,
+  } = {},
+) {
+  const target = harness.page.querySelector(pane);
+  const touch = (type, touches) => {
+    const event = new harness.window.Event(type, {
+      bubbles: true,
+      cancelable: true,
+    });
+    event.touches = touches;
+    target.dispatchEvent(event);
+    return event.defaultPrevented;
+  };
+  touch('touchstart', [{ clientX: 100, clientY: 300 }]);
+  if (wobble) {
+    touch('touchmove', [{ clientX: 100 + wobble.x, clientY: 300 + wobble.y }]);
+  }
+  beforeMove?.(target);
+  const claimed = touch('touchmove', [{ clientX: 100 + x, clientY: 300 + y }]);
+  beforeEnd?.(target);
+  touch(end, []);
+  return claimed;
 }
 
 function createPage(window) {

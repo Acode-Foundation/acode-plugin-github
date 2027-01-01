@@ -22,14 +22,31 @@
   overflow: hidden;
 }
 
-.g-hv {
-  width: 26px;
-  height: 26px;
-  border-radius: 50%;
-  object-fit: cover;
+/* Pull to refresh: grows above the panes and pushes them down. */
+
+.g-pr {
+  display: flex;
+  height: 0;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  color: var(--g1);
+  transition: height 180ms ease-out;
 }
 
-.g-ha.g-spin {
+.g-pr.g-pl {
+  transition: none;
+}
+
+.g-pr > .icon {
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+  font-size: 32px;
+}
+
+.g-pr > .g-spin {
   animation: g-rot 0.9s linear infinite;
 }
 
@@ -115,6 +132,7 @@
   min-width: 0;
   min-height: 0;
   overflow: hidden auto;
+  overscroll-behavior-y: contain;
 }
 
 .g-m {
@@ -711,13 +729,14 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .github-page .main > .g-ts > .tab-indicator {
+  .github-page .main > .g-ts > .tab-indicator,
+  .g-pr {
     transition: none;
   }
 
   .g-skl,
   .g-sb,
-  .g-ha.g-spin {
+  .g-pr > .g-spin {
     animation: none;
   }
 }

@@ -1,4 +1,5 @@
 import styles from './githubPage.css';
+import { pullToRefresh } from './pullToRefresh';
 
 const INTERNAL_VIEW_ID = 'acode.plugin.github:page-view';
 const SEARCH_VIEW_ID = 'acode.plugin.github:page-search';
@@ -17,7 +18,6 @@ export class GitHubPage {
   #deviceFlow;
   #detail;
   #headerAccount;
-  #headerRefresh;
   #headerSearch;
   #gistRequest;
   #installations = state();
@@ -30,6 +30,7 @@ export class GitHubPage {
   #originalLeadOnClick;
   #page;
   #plugin;
+  #pull;
   #query = { gists: '', repositories: '' };
   #renderRequest;
   #repositoryRequest;
@@ -212,7 +213,6 @@ export class GitHubPage {
       this.#page.body?.replaceChildren();
     }
     this.#headerAccount?.remove();
-    this.#headerRefresh?.remove();
     this.#headerSearch?.remove();
     this.#style?.remove();
     this.#installed = false;
@@ -238,27 +238,19 @@ export class GitHubPage {
     );
     this.#headerSearch.classList.add('g-ha');
     this.#headerSearch.dataset.action = 'github-search';
-    this.#headerRefresh = iconButton('refresh', 'Refresh GitHub', () =>
-      this.#refreshActive(),
-    );
-    this.#headerRefresh.classList.add('g-ha');
-    this.#headerRefresh.dataset.action = 'github-refresh';
     this.#headerAccount = iconButton('account_circle', 'GitHub account', () =>
       this.openAccount(),
     );
     this.#headerAccount.classList.add('g-ha');
     this.#headerAccount.dataset.action = 'github-account';
-    this.#page.header.append(
-      this.#headerSearch,
-      this.#headerRefresh,
-      this.#headerAccount,
-    );
+    this.#page.header.append(this.#headerSearch, this.#headerAccount);
   }
 
   #handlePageHide = () => {
     this.#visible = false;
     this.#removeInternalBack();
     this.#closeMenu();
+    this.#pull?.reset();
     this.#hideSearch({ clear: true });
     this.#route = { kind: 'root' };
     this.#updatePageTitle();
@@ -266,8 +258,7 @@ export class GitHubPage {
   };
 
   #renderHeader() {
-    if (!this.#headerAccount || !this.#headerRefresh || !this.#headerSearch)
-      return;
+    if (!this.#headerAccount || !this.#headerSearch) return;
     this.#updateHeaderActions();
     this.#headerAccount.classList.toggle(
       'active',
@@ -277,19 +268,7 @@ export class GitHubPage {
       'aria-pressed',
       String(this.#route.kind === 'account'),
     );
-    this.#headerAccount.replaceChildren();
-    if (this.#account) {
-      this.#headerAccount.classList.remove('account_circle');
-      const avatar = safeAvatar(this.#account.avatarUrl, 'g-hv');
-      this.#headerAccount.append(
-        avatar || el('span', { className: 'icon account_circle' }),
-      );
-      setHidden(this.#headerAccount, false);
-      this.#updatePageTitle();
-      return;
-    }
-    this.#headerAccount.classList.add('account_circle');
-    setHidden(this.#headerAccount, true);
+    setHidden(this.#headerAccount, !this.#account);
     this.#updatePageTitle();
   }
 
@@ -404,7 +383,18 @@ export class GitHubPage {
       this.#master,
       this.#detail,
     ]);
-    this.#root.replaceChildren(this.#tabs, layout);
+    const indicator = el('div', { ariaHidden: true, className: 'g-pr' }, [
+      el('span', { className: 'icon refresh' }),
+    ]);
+    this.#pull = pullToRefresh({
+      area: layout,
+      getScroller: (target) => target.closest('.g-m, .g-d'),
+      indicator,
+      // Wide layouts show both panes, so refresh the one that was pulled.
+      onRefresh: (pane) =>
+        pane === this.#master ? this.#refreshList() : this.#refreshActive(),
+    });
+    this.#root.replaceChildren(this.#tabs, indicator, layout);
   }
 
   #tabButton(tab, label) {
@@ -604,18 +594,6 @@ export class GitHubPage {
         this.#searchOpen ||
         searchableItems < 2,
     );
-    setHidden(this.#headerRefresh, !this.#account);
-    this.#headerRefresh?.classList.toggle('g-spin', this.#isBusy());
-  }
-
-  #isBusy() {
-    if (this.#route.kind === 'repository' || this.#route.kind === 'gist') {
-      return this.#route.data?.status === 'loading';
-    }
-    if (this.#route.kind === 'account') {
-      return this.#installations.status === 'loading';
-    }
-    return this.#resources[this.#activeTab]?.status === 'loading';
   }
 
   #matchesResource(item, query) {
@@ -1128,6 +1106,11 @@ export class GitHubPage {
     if (this.#account && this.#route.kind === 'account') this.#renderAccount();
   }
 
+  async #refreshList() {
+    this.#actionError = undefined;
+    await this.#loadActive(true);
+  }
+
   async #refreshActive() {
     if (!this.#account) return;
     this.#actionError = undefined;
@@ -1369,6 +1352,8 @@ export class GitHubPage {
       this.#hideSearch();
     }
     this.#route = route;
+    // A refresh still running belongs to the view being left.
+    this.#pull?.reset();
     if (route.kind === 'root') this.#removeInternalBack();
     else this.#ensureInternalBack();
     this.#renderHeader();
@@ -1399,6 +1384,7 @@ export class GitHubPage {
     if (removeAction) this.#removeInternalBack();
     this.#actionError = undefined;
     this.#route = { kind: 'root' };
+    this.#pull?.reset();
     this.#renderHeader();
     this.#renderMaster();
     this.#renderDetail();
